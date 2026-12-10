@@ -1,0 +1,2797 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#161616">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="description" content="Kurator Seni AI — Sistem Atribusi Gaya, Bedah Teknis Kanvas & Dokumentasi Kuratorial Lukisan">
+    <title>Kurator Seni AI — Arsip Kuratorial & Analisis Lukisan</title>
+    <!-- Dynamic Manifest Link untuk PWA & Android APK/TWA Packaging -->
+    <link id="dynamic-manifest-link" rel="manifest" href="manifest.json">
+    <link id="dynamic-apple-icon" rel="apple-touch-icon" href="">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Cormorant Garamond (Editorial Museum), Plus Jakarta Sans (UI), JetBrains Mono (Arsip & Metadata) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,400;1,600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        mono: ['"JetBrains Mono"', 'monospace'],
+                    },
+                    colors: {
+                        archive: {
+                            canvas: '#F8F7F4',
+                            paper: '#FFFFFF',
+                            subtle: '#F1EFEA',
+                            hairline: '#E4E1DA',
+                            borderStrong: '#CFCAC0',
+                            ink: '#141413',
+                            muted: '#5E5C56',
+                            gold: '#9A7B4F',
+                            goldLight: '#F4EFE6',
+                            crimson: '#7A1C1C',
+                            crimsonHover: '#5E1414',
+                            crimsonLight: '#F9EFEF'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        :root {
+            --sat: env(safe-area-inset-top, 0px);
+            --sab: env(safe-area-inset-bottom, 0px);
+            --sal: env(safe-area-inset-left, 0px);
+            --sar: env(safe-area-inset-right, 0px);
+        }
+
+        body {
+            background-color: #F8F7F4;
+            color: #141413;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+            padding-bottom: var(--sab);
+        }
+
+        .safe-top-bar {
+            padding-top: max(0.375rem, var(--sat));
+        }
+
+        .safe-modal-bottom {
+            padding-bottom: max(1rem, var(--sab));
+        }
+
+        /* Tekstur Kertas Arsip Halus */
+        .archive-grain {
+            background-image: radial-gradient(#dcd8cf 0.55px, transparent 0.55px);
+            background-size: 20px 20px;
+        }
+
+        /* Bingkai Pameran Museum Arsitektural (Eboni & Passe-partout Berlapis) */
+        .museum-frame-outer {
+            padding: 14px;
+            background: linear-gradient(145deg, #1E1D1B, #111110);
+            border: 1px solid #0B0B0A;
+            box-shadow:
+                0 22px 45px -15px rgba(20, 20, 19, 0.24),
+                0 6px 14px -4px rgba(20, 20, 19, 0.12),
+                inset 0 1px 0 rgba(255, 255, 255, 0.12);
+            position: relative;
+        }
+
+        .museum-mat-bevel {
+            padding: 18px;
+            background-color: #FAF9F5;
+            border: 1px solid #DFDCD3;
+            box-shadow: inset 0 1px 5px rgba(20, 20, 19, 0.08);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .museum-inner-cut {
+            padding: 3px;
+            background-color: #ECE8DF;
+            border: 1px solid #D3CEC2;
+            position: relative;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        .museum-artwork {
+            max-height: 430px;
+            width: auto;
+            max-width: 100%;
+            object-fit: contain;
+            display: block;
+            box-shadow: 0 2px 8px rgba(20, 20, 19, 0.18);
+            transition: transform 0.2s ease;
+        }
+
+        /* Kaca Pembesar Inspeksi (Loupe) */
+        #inspection-loupe {
+            position: absolute;
+            width: 156px;
+            height: 156px;
+            border-radius: 9999px;
+            border: 2px solid #9A7B4F;
+            box-shadow:
+                0 12px 28px rgba(0, 0, 0, 0.35),
+                inset 0 0 0 2px rgba(255, 255, 255, 0.65);
+            pointer-events: none;
+            background-repeat: no-repeat;
+            z-index: 30;
+            display: none;
+        }
+
+        /* Animasi Pemindaian Kuratorial */
+        @keyframes scanLine {
+            0% { top: 0%; opacity: 0; }
+            15% { opacity: 1; }
+            85% { opacity: 1; }
+            100% { top: 100%; opacity: 0; }
+        }
+        .scanner-beam {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #7A1C1C, #9A7B4F, #7A1C1C, transparent);
+            box-shadow: 0 0 14px 2px rgba(122, 28, 28, 0.65);
+            animation: scanLine 2.2s ease-in-out infinite;
+            z-index: 25;
+        }
+
+        /* Custom Scrollbar Halus */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #F1EFEA;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #CFCAC0;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #9A7B4F;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-archive-crimson selection:text-white">
+
+    <!-- Toast Notification -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Header Institusional Museum / Balai Lelang -->
+    <header class="border-b border-archive-hairline bg-archive-paper/95 backdrop-blur-md sticky top-0 z-40">
+        <!-- Pita Indeks Arsip Atas -->
+        <div class="safe-top-bar border-b border-archive-hairline bg-archive-subtle/70 px-4 sm:px-6 lg:px-8 py-1.5">
+            <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-archive-muted">
+                <div class="flex items-center gap-3">
+                    <span id="archive-id-badge" class="font-semibold text-archive-ink tracking-wider">ARCHIVE ID: KSA-2026-084</span>
+                    <span class="hidden sm:inline text-archive-borderStrong">|</span>
+                    <span class="hidden sm:inline">DEPARTEMEN KONSERVASI & APRESIASI VISUAL</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span id="apk-env-badge" class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-archive-paper border border-archive-hairline text-[10px] text-archive-gold font-semibold">
+                        SIAP BUILD APK
+                    </span>
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
+                        <span id="api-status-indicator" class="text-archive-ink font-medium">CURATORIAL VISION ENGINE: AKTIF</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Navigasi Utama -->
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-lg bg-archive-ink text-archive-paper flex items-center justify-center border border-archive-gold/50 shadow-sm shrink-0">
+                    <span class="font-serif text-xl sm:text-2xl font-bold tracking-tight text-[#E5C896]">K</span>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="font-serif text-xl sm:text-3xl font-bold tracking-tight text-archive-ink leading-none">Kurator Seni AI</h1>
+                        <span class="hidden md:inline-block font-mono text-[10px] uppercase tracking-widest px-2 py-0.5 rounded bg-archive-goldLight border border-archive-gold/30 text-archive-gold font-semibold">
+                            Katalog Digital
+                        </span>
+                    </div>
+                    <p class="text-xs text-archive-muted mt-0.5 hidden sm:block">Sistem Atribusi Gaya, Bedah Teknis Kanvas & Dokumentasi Kuratorial</p>
+                </div>
+            </div>
+
+            <!-- Bilah Aksi Cepat Header -->
+            <div class="flex items-center gap-1.5 sm:gap-2">
+                <button type="button" onclick="fileInput.click()" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-medium bg-archive-paper hover:bg-archive-subtle text-archive-ink border border-archive-hairline transition cursor-pointer" title="Unggah Berkas Lukisan">
+                    <i data-lucide="upload" class="w-3.5 h-3.5 text-archive-gold"></i>
+                    <span class="hidden md:inline">Unggah Karya</span>
+                </button>
+                <button type="button" onclick="openCameraModal()" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-medium bg-archive-paper hover:bg-archive-subtle text-archive-ink border border-archive-hairline transition cursor-pointer" title="Buka Kamera Langsung">
+                    <i data-lucide="camera" class="w-3.5 h-3.5 text-archive-crimson"></i>
+                    <span class="hidden md:inline">Kamera</span>
+                </button>
+                <button type="button" onclick="openApiKeyModal()" id="header-btn-apikey" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-medium bg-archive-paper hover:bg-archive-subtle text-archive-ink border border-archive-hairline transition cursor-pointer" title="Pengaturan API Key Gemini (Untuk APK & GitHub Pages)">
+                    <i data-lucide="key-round" class="w-3.5 h-3.5 text-archive-gold"></i>
+                    <span class="hidden lg:inline">API Key</span>
+                </button>
+                <button type="button" onclick="downloadCuratorialCard()" id="header-btn-export" class="hidden items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-medium bg-archive-ink hover:bg-neutral-800 text-white transition cursor-pointer" title="Unduh Dossier PNG">
+                    <i data-lucide="download" class="w-3.5 h-3.5 text-[#E5C896]"></i>
+                    <span class="hidden lg:inline">Unduh Dossier</span>
+                </button>
+                <button type="button" onclick="openApkBuildModal()" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-semibold bg-archive-goldLight hover:bg-[#EAE1D0] text-archive-ink border border-archive-gold/40 transition cursor-pointer" title="Paket Build Android APK & GitHub Actions">
+                    <i data-lucide="smartphone" class="w-3.5 h-3.5 text-archive-crimson"></i>
+                    <span>Build APK & GitHub</span>
+                </button>
+                <button type="button" onclick="copySummary()" id="header-btn-copy" class="hidden items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-medium bg-archive-subtle hover:bg-archive-hairline text-archive-ink border border-archive-hairline transition cursor-pointer" title="Salin Laporan Kuratorial">
+                    <i data-lucide="copy" class="w-3.5 h-3.5 text-archive-muted"></i>
+                    <span class="hidden xl:inline">Salin</span>
+                </button>
+                <button type="button" onclick="resetWorkspace()" id="btn-reset" class="hidden items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg text-xs font-medium bg-archive-crimsonLight hover:bg-red-100 text-archive-crimson border border-archive-crimson/20 transition cursor-pointer">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">Karya Baru</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow archive-grain">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-10">
+
+            <!-- Tajuk Pengantar Katalog (Muncul saat belum ada karya dimuat) -->
+            <section id="hero-banner" class="bg-archive-paper border border-archive-hairline rounded-xl p-6 sm:p-8 mb-8 shadow-sm">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                    <div class="lg:col-span-8">
+                        <div class="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-archive-gold font-semibold mb-2.5">
+                            <span class="w-6 h-[1px] bg-archive-gold"></span>
+                            <span>Lembar Pemeriksaan Estetika & Historis</span>
+                        </div>
+                        <h2 class="font-serif text-3xl sm:text-4xl lg:text-[42px] font-bold text-archive-ink leading-[1.15] mb-3">
+                            Dokumentasi Kuratorial & Dekonstruksi Visual Karya Seni Lukis
+                        </h2>
+                        <p class="text-sm sm:text-[15px] text-archive-muted leading-relaxed max-w-2xl">
+                            Unggah reproduksi digital beresolusi tinggi atau bidik langsung lukisan melalui lensa kamera. Sistem akan memetakan atribusi aliran, keistimewaan artistik, anatomi sapuan kuas, hingga rasio pigmen warna layaknya katalog balai lelang internasional.
+                        </p>
+                    </div>
+                    <div class="lg:col-span-4 flex flex-col sm:flex-row lg:flex-col gap-2.5 lg:border-l lg:border-archive-hairline lg:pl-6">
+                        <button type="button" onclick="fileInput.click()" class="w-full py-3 px-4 rounded-lg bg-archive-crimson hover:bg-archive-crimsonHover text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition cursor-pointer">
+                            <i data-lucide="folder-up" class="w-4 h-4"></i>
+                            <span>Unggah Reproduksi Lukisan</span>
+                        </button>
+                        <button type="button" onclick="openCameraModal()" class="w-full py-3 px-4 rounded-lg bg-archive-paper hover:bg-archive-subtle text-archive-ink border border-archive-borderStrong text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer">
+                            <i data-lucide="camera" class="w-4 h-4 text-archive-crimson"></i>
+                            <span>Ambil Foto via Kamera</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Grid Utama: Left Stage (Ruang Inspeksi) + Right Stage (Dossier Kuratorial) -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+
+                <!-- LEFT STAGE: RUANG INSPEKSI KARYA SENI (5 Kolom) -->
+                <div class="lg:col-span-5 flex flex-col gap-6 lg:sticky lg:top-28">
+
+                    <!-- Panel Ruang Inspeksi -->
+                    <div class="bg-archive-paper border border-archive-hairline rounded-xl overflow-hidden shadow-sm">
+                        <!-- Header Panel Inspeksi -->
+                        <div class="px-5 py-3.5 border-b border-archive-hairline bg-archive-subtle/60 flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full bg-archive-crimson"></span>
+                                <span class="font-mono text-[11px] uppercase tracking-widest font-semibold text-archive-ink">Ruang Inspeksi Karya</span>
+                            </div>
+                            <div class="flex items-center gap-3 text-xs">
+                                <button type="button" onclick="openCameraModal()" class="text-archive-crimson hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                                    <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                                    <span>Foto</span>
+                                </button>
+                                <span class="text-archive-borderStrong">|</span>
+                                <label for="file-input" class="text-archive-gold hover:underline font-medium inline-flex items-center gap-1 cursor-pointer">
+                                    <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                                    <span>Berkas</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Input File & Fallback Kamera Native Tersembunyi -->
+                        <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp" class="hidden">
+                        <input type="file" id="camera-native-input" accept="image/*" capture="environment" class="hidden">
+
+                        <div class="p-5 sm:p-6">
+                            <!-- Dropzone Ganda (Muncul saat belum ada gambar) -->
+                            <div id="drop-zone" class="border border-dashed border-archive-borderStrong hover:border-archive-crimson rounded-xl p-7 sm:p-9 text-center cursor-pointer transition-all duration-200 bg-archive-canvas/80 hover:bg-archive-subtle/70 group">
+                                <div class="w-14 h-14 rounded-full bg-archive-paper border border-archive-hairline group-hover:border-archive-gold flex items-center justify-center mx-auto mb-4 shadow-sm transition-transform group-hover:scale-105">
+                                    <i data-lucide="frame" class="w-6 h-6 text-archive-gold"></i>
+                                </div>
+                                <h3 class="font-serif text-xl font-bold text-archive-ink mb-1">Masukkan Karya ke Ruang Pamer</h3>
+                                <p class="text-xs text-archive-muted max-w-xs mx-auto leading-relaxed mb-5">
+                                    Seret & lepaskan berkas lukisan (JPG, PNG, WEBP) atau gunakan kamera perangkat untuk pemindaian langsung.
+                                </p>
+
+                                <div class="flex flex-col sm:flex-row items-center justify-center gap-2.5">
+                                    <button type="button" onclick="event.stopPropagation(); fileInput.click();" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-archive-crimson hover:bg-archive-crimsonHover text-white text-xs font-semibold shadow-sm transition cursor-pointer">
+                                        <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>
+                                        <span>Pilih Berkas</span>
+                                    </button>
+                                    <button type="button" onclick="event.stopPropagation(); openCameraModal();" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-archive-paper hover:bg-archive-subtle text-archive-ink border border-archive-borderStrong text-xs font-semibold transition cursor-pointer">
+                                        <i data-lucide="camera" class="w-3.5 h-3.5 text-archive-crimson"></i>
+                                        <span>Kamera / Ambil Foto</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Pratinjau Karya Berbingkai Museum & Alat Inspeksi -->
+                            <div id="preview-wrapper" class="hidden flex-col items-center">
+                                <!-- Bingkai Museum -->
+                                <div class="museum-frame-outer w-full flex justify-center mb-4">
+                                    <div class="museum-mat-bevel w-full">
+                                        <div id="artwork-stage" class="museum-inner-cut select-none">
+                                            <!-- Efek Pemindaian AI -->
+                                            <div id="scanner-overlay" class="hidden absolute inset-0 bg-archive-ink/15 backdrop-blur-[1px] z-20">
+                                                <div class="scanner-beam"></div>
+                                            </div>
+
+                                            <!-- Grid Komposisi Rule-of-Thirds & Golden Ratio Overlay -->
+                                            <div id="composition-grid-overlay" class="hidden pointer-events-none absolute inset-0 z-10">
+                                                <!-- Garis Rule of Thirds -->
+                                                <div class="absolute inset-y-0 left-1/3 w-[1px] bg-white/75 shadow-[0_0_2px_rgba(0,0,0,0.8)]"></div>
+                                                <div class="absolute inset-y-0 left-2/3 w-[1px] bg-white/75 shadow-[0_0_2px_rgba(0,0,0,0.8)]"></div>
+                                                <div class="absolute inset-x-0 top-1/3 h-[1px] bg-white/75 shadow-[0_0_2px_rgba(0,0,0,0.8)]"></div>
+                                                <div class="absolute inset-x-0 top-2/3 h-[1px] bg-white/75 shadow-[0_0_2px_rgba(0,0,0,0.8)]"></div>
+                                                <!-- Titik Nodal Emas -->
+                                                <span class="absolute top-1/3 left-1/3 -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full border border-[#E5C896] bg-archive-crimson/80"></span>
+                                                <span class="absolute top-1/3 left-2/3 -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full border border-[#E5C896] bg-archive-crimson/80"></span>
+                                                <span class="absolute top-2/3 left-1/3 -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full border border-[#E5C896] bg-archive-crimson/80"></span>
+                                                <span class="absolute top-2/3 left-2/3 -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full border border-[#E5C896] bg-archive-crimson/80"></span>
+                                                <!-- Diagonal Harmonik -->
+                                                <svg class="w-full h-full opacity-45" preserveAspectRatio="none" viewBox="0 0 100 100">
+                                                    <line x1="0" y1="0" x2="100" y2="100" stroke="#E5C896" stroke-width="0.4" stroke-dasharray="2,2" />
+                                                    <line x1="100" y1="0" x2="0" y2="100" stroke="#E5C896" stroke-width="0.4" stroke-dasharray="2,2" />
+                                                </svg>
+                                            </div>
+
+                                            <!-- Kaca Pembesar (Loupe) -->
+                                            <div id="inspection-loupe"></div>
+
+                                            <!-- Gambar Lukisan -->
+                                            <img id="artwork-preview" src="" alt="Pratinjau Lukisan" class="museum-artwork">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Bilah Kontrol Inspeksi & Metadata Teknis -->
+                                <div class="w-full bg-archive-subtle border border-archive-hairline rounded-lg p-3 mb-4">
+                                    <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-archive-hairline">
+                                        <div class="flex items-center gap-1.5">
+                                            <button type="button" id="btn-toggle-loupe" onclick="toggleLoupeMode()" class="px-2.5 py-1.5 rounded-md text-[11px] font-medium bg-archive-paper hover:bg-archive-goldLight text-archive-ink border border-archive-hairline flex items-center gap-1.5 transition cursor-pointer" title="Arahkan kursor ke lukisan untuk memeriksa sapuan kuas">
+                                                <i data-lucide="search" class="w-3.5 h-3.5 text-archive-gold"></i>
+                                                <span>Loupe Kuas</span>
+                                            </button>
+                                            <button type="button" id="btn-toggle-grid" onclick="toggleCompositionGrid()" class="px-2.5 py-1.5 rounded-md text-[11px] font-medium bg-archive-paper hover:bg-archive-goldLight text-archive-ink border border-archive-hairline flex items-center gap-1.5 transition cursor-pointer" title="Tampilkan garis komposisi Rule-of-Thirds & Golden Ratio">
+                                                <i data-lucide="grid-3x3" class="w-3.5 h-3.5 text-archive-crimson"></i>
+                                                <span>Kisi Komposisi</span>
+                                            </button>
+                                        </div>
+                                        <span id="artwork-dimensions" class="font-mono text-[10px] text-archive-muted bg-archive-paper px-2 py-1 rounded border border-archive-hairline">
+                                            0 × 0 px • 1:1
+                                        </span>
+                                    </div>
+
+                                    <div class="flex items-center justify-between text-[11px]">
+                                        <span class="text-archive-muted truncate max-w-[200px]" id="artwork-filename">karya-seni.jpg</span>
+                                        <span class="font-mono text-archive-gold font-medium">SIAP KURASI</span>
+                                    </div>
+                                </div>
+
+                                <!-- Tombol Utama Analisis Kuratorial -->
+                                <button type="button" id="btn-analyze" onclick="analyzePainting()" class="w-full py-3.5 px-5 rounded-lg bg-archive-crimson hover:bg-archive-crimsonHover text-white font-semibold text-sm shadow-sm flex items-center justify-center gap-2.5 transition transform active:scale-[0.99] cursor-pointer">
+                                    <i data-lucide="scan-eye" class="w-4 h-4 text-[#F3D8A8]"></i>
+                                    <span>Mulai Analisis Kuratorial</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Galeri Koleksi Referensi Pameran (3 Karya Siap Klik) -->
+                    <div id="examples-section" class="bg-archive-paper border border-archive-hairline rounded-xl p-5 shadow-sm transition-all">
+                        <div class="flex items-center justify-between mb-3.5">
+                            <div>
+                                <span class="font-mono text-[10px] uppercase tracking-widest text-archive-gold font-semibold block">Arsip Referensi</span>
+                                <h4 class="font-serif text-lg font-bold text-archive-ink">Koleksi Karya Contoh</h4>
+                            </div>
+                            <span class="font-mono text-[10px] text-archive-muted">3 LOT TERSEDIA</span>
+                        </div>
+                        <div id="sample-gallery" class="grid grid-cols-3 gap-3">
+                            <!-- Diisi otomatis via JavaScript -->
+                        </div>
+                    </div>
+
+                    <!-- Canvas Tersembunyi untuk Ekstraksi Warna -->
+                    <canvas id="color-canvas" class="hidden"></canvas>
+                </div>
+
+                <!-- RIGHT STAGE: DOSSIER ANALISIS KURATORIAL TERSTRUKTUR (7 Kolom) -->
+                <div class="lg:col-span-7 flex flex-col gap-6">
+
+                    <!-- State 1: Placeholder Lembar Katalog Kosong -->
+                    <div id="analysis-placeholder" class="bg-archive-paper border border-archive-hairline rounded-xl p-8 sm:p-12 text-center shadow-sm">
+                        <div class="w-16 h-16 rounded-full bg-archive-subtle border border-archive-hairline flex items-center justify-center mx-auto mb-5">
+                            <i data-lucide="scroll-text" class="w-7 h-7 text-archive-gold"></i>
+                        </div>
+                        <span class="font-mono text-[11px] uppercase tracking-widest text-archive-gold font-semibold block mb-1.5">Dossier Belum Terisi</span>
+                        <h3 class="font-serif text-2xl sm:text-3xl font-bold text-archive-ink mb-2.5">Lembar Pemeriksaan Kurator</h3>
+                        <p class="text-xs sm:text-sm text-archive-muted max-w-md mx-auto leading-relaxed mb-7">
+                            Pilih salah satu karya dari Koleksi Referensi di samping, unggah berkas lukisan Anda, atau ambil foto secara langsung untuk membuka laporan kuratorial lengkap.
+                        </p>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left max-w-xl mx-auto">
+                            <div class="p-3.5 rounded-lg bg-archive-canvas border border-archive-hairline">
+                                <span class="font-mono text-[10px] text-archive-crimson font-semibold block mb-1">01 / ATRIBUSI</span>
+                                <p class="text-xs text-archive-ink font-medium">Identifikasi aliran seni, periode era & tingkat kepercayaan gaya.</p>
+                            </div>
+                            <div class="p-3.5 rounded-lg bg-archive-canvas border border-archive-hairline">
+                                <span class="font-mono text-[10px] text-archive-gold font-semibold block mb-1">02 / BEDAH TEKNIS</span>
+                                <p class="text-xs text-archive-ink font-medium">Anatomi sapuan kuas, pencahayaan chiaroscuro & titik fokus.</p>
+                            </div>
+                            <div class="p-3.5 rounded-lg bg-archive-canvas border border-archive-hairline">
+                                <span class="font-mono text-[10px] text-archive-crimson font-semibold block mb-1">03 / KROMATIK</span>
+                                <p class="text-xs text-archive-ink font-medium">Pemetaan 5 pigmen dominan, peran warna & makna simbolis.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- State 2: Proses Pemindaian & Evaluasi Kurator -->
+                    <div id="analysis-loading" class="hidden bg-archive-paper border border-archive-hairline rounded-xl p-8 sm:p-12 text-center shadow-sm">
+                        <div class="w-14 h-14 rounded-full border-2 border-archive-hairline border-t-archive-crimson animate-spin mx-auto mb-5"></div>
+                        <span class="font-mono text-[11px] uppercase tracking-widest text-archive-gold font-semibold block mb-1">Evaluasi Sedang Berlangsung</span>
+                        <h3 class="font-serif text-2xl font-bold text-archive-ink mb-2">Kurator Sedang Mengkaji Karya</h3>
+                        <p id="loading-step" class="text-xs sm:text-sm text-archive-muted mb-6">Mengidentifikasi aliran seni, gaya visual, dan konteks era...</p>
+                        <div class="max-w-sm mx-auto h-1.5 bg-archive-subtle rounded-full overflow-hidden border border-archive-hairline">
+                            <div id="loading-bar" class="h-full bg-gradient-to-r from-archive-crimson to-archive-gold w-1/3 transition-all duration-700"></div>
+                        </div>
+                    </div>
+
+                    <!-- State 3: Hasil Dossier Kuratorial Lengkap -->
+                    <div id="analysis-results" class="hidden flex-col gap-6">
+
+                        <!-- Kartu 1: Tajuk Karya & Atribusi Gaya (Header Katalog Lelang) -->
+                        <article class="bg-archive-paper border border-archive-hairline rounded-xl overflow-hidden shadow-sm">
+                            <div class="px-6 py-3.5 bg-archive-subtle/80 border-b border-archive-hairline flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="font-mono text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded bg-archive-crimson text-white" id="res-movement">Aliran Seni</span>
+                                    <span class="font-mono text-[11px] font-medium uppercase tracking-wider px-2.5 py-0.5 rounded bg-archive-paper border border-archive-hairline text-archive-ink" id="res-era">Era / Periode</span>
+                                </div>
+                                <div class="flex items-center gap-2 font-mono text-[11px]">
+                                    <span class="text-archive-muted">KEPERCAYAAN ATRIBUSI:</span>
+                                    <span id="res-confidence" class="font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">96% TINGGI</span>
+                                </div>
+                            </div>
+
+                            <div class="p-6 sm:p-7">
+                                <h2 id="res-title" class="font-serif text-3xl sm:text-4xl font-bold text-archive-ink leading-tight mb-1.5">
+                                    Judul Karya Seni
+                                </h2>
+                                <p id="res-artist" class="font-serif italic text-lg sm:text-xl text-archive-gold mb-5">
+                                    Atribusi Seniman / Gaya Visual
+                                </p>
+
+                                <!-- Ringkasan Kuratorial Eksekutif -->
+                                <div class="p-4 sm:p-5 rounded-lg bg-archive-canvas border-l-4 border-archive-gold">
+                                    <span class="font-mono text-[10px] uppercase tracking-widest text-archive-gold font-semibold block mb-1.5">Catatan Kuratorial Eksekutif</span>
+                                    <p id="res-executive-summary" class="text-xs sm:text-sm text-archive-ink leading-relaxed"></p>
+                                </div>
+                            </div>
+                        </article>
+
+                        <!-- Navigasi Bagian Dossier (Sticky Sub-nav) -->
+                        <nav class="bg-archive-paper border border-archive-hairline rounded-xl p-1.5 flex items-center gap-1 overflow-x-auto shadow-sm">
+                            <button type="button" onclick="switchTab('semua')" id="tab-semua" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 bg-archive-ink text-white cursor-pointer">
+                                <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                                <span>Dossier Lengkap</span>
+                            </button>
+                            <button type="button" onclick="switchTab('keistimewaan')" id="tab-keistimewaan" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition flex items-center gap-1.5 text-archive-muted hover:text-archive-ink hover:bg-archive-subtle cursor-pointer">
+                                <i data-lucide="award" class="w-3.5 h-3.5"></i>
+                                <span>Keistimewaan Artistik</span>
+                            </button>
+                            <button type="button" onclick="switchTab('teknis')" id="tab-teknis" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition flex items-center gap-1.5 text-archive-muted hover:text-archive-ink hover:bg-archive-subtle cursor-pointer">
+                                <i data-lucide="compass" class="w-3.5 h-3.5"></i>
+                                <span>Bedah Teknis & Simbol</span>
+                            </button>
+                            <button type="button" onclick="switchTab('kromatik')" id="tab-kromatik" class="tab-btn px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition flex items-center gap-1.5 text-archive-muted hover:text-archive-ink hover:bg-archive-subtle cursor-pointer">
+                                <i data-lucide="palette" class="w-3.5 h-3.5"></i>
+                                <span>Pigmen & Warna</span>
+                            </button>
+                        </nav>
+
+                        <!-- Bagian A: Keistimewaan & Nilai Artistik Utama -->
+                        <section id="panel-keistimewaan" class="analysis-panel bg-archive-paper border border-archive-hairline rounded-xl p-6 sm:p-7 shadow-sm">
+                            <div class="flex items-center justify-between pb-4 mb-5 border-b border-archive-hairline">
+                                <div class="flex items-center gap-2.5">
+                                    <span class="font-mono text-xs font-semibold text-archive-crimson bg-archive-crimsonLight px-2 py-1 rounded">SEC. 01</span>
+                                    <h3 class="font-serif text-2xl font-bold text-archive-ink">Keistimewaan & Nilai Artistik Utama</h3>
+                                </div>
+                                <i data-lucide="sparkles" class="w-4 h-4 text-archive-gold"></i>
+                            </div>
+
+                            <p id="res-uniqueness" class="text-sm sm:text-[15px] text-archive-ink leading-relaxed whitespace-pre-line mb-6"></p>
+
+                            <!-- Kartu Poin Bernomor dengan Garis Vertikal Elegan -->
+                            <div id="res-highlights" class="grid grid-cols-1 gap-3">
+                                <!-- Diisi dinamis -->
+                            </div>
+                        </section>
+
+                        <!-- Bagian B: Bedah Teknis & Visual (Grid 2x2) -->
+                        <section id="panel-teknis" class="analysis-panel bg-archive-paper border border-archive-hairline rounded-xl p-6 sm:p-7 shadow-sm">
+                            <div class="flex items-center justify-between pb-4 mb-5 border-b border-archive-hairline">
+                                <div class="flex items-center gap-2.5">
+                                    <span class="font-mono text-xs font-semibold text-archive-gold bg-archive-goldLight px-2 py-1 rounded">SEC. 02</span>
+                                    <h3 class="font-serif text-2xl font-bold text-archive-ink">Bedah Teknis, Komposisi & Simbolisme</h3>
+                                </div>
+                                <div class="hidden sm:flex items-center gap-1.5 text-xs bg-archive-subtle px-2.5 py-1 rounded border border-archive-hairline">
+                                    <span class="text-archive-muted">Atmosfer:</span>
+                                    <span id="res-mood" class="font-semibold text-archive-crimson">Kontemplatif</span>
+                                </div>
+                            </div>
+
+                            <!-- Grid Terstruktur 2x2 -->
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div class="p-4 sm:p-5 rounded-lg bg-archive-canvas border border-archive-hairline">
+                                    <div class="flex items-center gap-2 mb-2">
+                                        <i data-lucide="brush" class="w-4 h-4 text-archive-crimson"></i>
+                                        <span class="font-mono text-[11px] uppercase tracking-wider font-semibold text-archive-ink">01. Sapuan Kuas & Tekstur</span>
+                                    </div>
+                                    <p id="res-brushwork" class="text-xs sm:text-sm text-archive-muted leading-relaxed"></p>
+                                </div>
+
+                                <div class="p-4 sm:p-5 rounded-lg bg-archive-canvas border border-archive-hairline">
+                                    <div class="flex items-center gap-2 mb-2">
+                                        <i data-lucide="sun-medium" class="w-4 h-4 text-archive-gold"></i>
+                                        <span class="font-mono text-[11px] uppercase tracking-wider font-semibold text-archive-ink">02. Pencahayaan & Chiaroscuro</span>
+                                    </div>
+                                    <p id="res-lighting" class="text-xs sm:text-sm text-archive-muted leading-relaxed"></p>
+                                </div>
+
+                                <div class="p-4 sm:p-5 rounded-lg bg-archive-canvas border border-archive-hairline">
+                                    <div class="flex items-center gap-2 mb-2">
+                                        <i data-lucide="crosshair" class="w-4 h-4 text-archive-gold"></i>
+                                        <span class="font-mono text-[11px] uppercase tracking-wider font-semibold text-archive-ink">03. Komposisi & Titik Fokus</span>
+                                    </div>
+                                    <p id="res-focal" class="text-xs sm:text-sm text-archive-muted leading-relaxed"></p>
+                                </div>
+
+                                <div class="p-4 sm:p-5 rounded-lg bg-archive-canvas border border-archive-hairline">
+                                    <div class="flex items-center gap-2 mb-2">
+                                        <i data-lucide="book-open-check" class="w-4 h-4 text-archive-crimson"></i>
+                                        <span class="font-mono text-[11px] uppercase tracking-wider font-semibold text-archive-ink">04. Makna Simbolis & Konteks</span>
+                                    </div>
+                                    <p id="res-symbolism" class="text-xs sm:text-sm text-archive-muted leading-relaxed"></p>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- Bagian C: Analisis Kromatik & Pigmen -->
+                        <section id="panel-kromatik" class="analysis-panel bg-archive-paper border border-archive-hairline rounded-xl p-6 sm:p-7 shadow-sm">
+                            <div class="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-archive-hairline">
+                                <div class="flex items-center gap-2.5">
+                                    <span class="font-mono text-xs font-semibold text-archive-crimson bg-archive-crimsonLight px-2 py-1 rounded">SEC. 03</span>
+                                    <h3 class="font-serif text-2xl font-bold text-archive-ink">Analisis Kromatik & Spektrum Pigmen</h3>
+                                </div>
+                                <span class="font-mono text-[10px] text-archive-muted">KLIK KARTU PIGMEN UNTUK MENYALIN HEX</span>
+                            </div>
+
+                            <p id="res-color-desc" class="text-xs sm:text-sm text-archive-muted leading-relaxed mb-5"></p>
+
+                            <!-- 5 Kartu Pigmen Besar -->
+                            <div id="color-swatches" class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                                <!-- Diisi dinamis dengan kode HEX, persentase & peran warna -->
+                            </div>
+                        </section>
+
+                        <!-- Bagian D: Konsultasi Kurator AI (Tanya-Jawab Kontekstual) -->
+                        <section class="bg-archive-paper border border-archive-hairline rounded-xl p-6 sm:p-7 shadow-sm">
+                            <div class="flex items-center justify-between pb-4 mb-4 border-b border-archive-hairline">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-9 h-9 rounded-lg bg-archive-ink text-[#E5C896] flex items-center justify-center">
+                                        <i data-lucide="message-square-quote" class="w-4 h-4"></i>
+                                    </div>
+                                    <div>
+                                        <h3 class="font-serif text-xl font-bold text-archive-ink">Konsultasi Kurator AI</h3>
+                                        <p class="text-xs text-archive-muted">Dialog mendalam mengenai detail visual dan sejarah gaya karya ini</p>
+                                    </div>
+                                </div>
+                                <span class="hidden sm:inline-block font-mono text-[10px] px-2 py-1 rounded bg-archive-subtle text-archive-muted border border-archive-hairline">SESI KONTEKSTUAL</span>
+                            </div>
+
+                            <!-- Saran Pertanyaan Kuratorial -->
+                            <div class="flex flex-wrap gap-2 mb-4">
+                                <button type="button" onclick="askSuggestedQuestion('Bagaimana teknik pencahayaan dan bayangan dalam lukisan ini?')" class="text-xs px-3 py-1.5 rounded-full bg-archive-canvas hover:bg-archive-goldLight text-archive-ink border border-archive-hairline transition cursor-pointer">
+                                    Teknik pencahayaan & bayangan?
+                                </button>
+                                <button type="button" onclick="askSuggestedQuestion('Apa emosi utama yang ingin disampaikan pelukis kepada penikmatnya?')" class="text-xs px-3 py-1.5 rounded-full bg-archive-canvas hover:bg-archive-goldLight text-archive-ink border border-archive-hairline transition cursor-pointer">
+                                    Emosi utama karya ini?
+                                </button>
+                                <button type="button" onclick="askSuggestedQuestion('Detail kecil apa yang sering terlewatkan orang saat melihat lukisan ini?')" class="text-xs px-3 py-1.5 rounded-full bg-archive-canvas hover:bg-archive-goldLight text-archive-ink border border-archive-hairline transition cursor-pointer">
+                                    Detail tersembunyi di kanvas?
+                                </button>
+                            </div>
+
+                            <!-- Riwayat Percakapan -->
+                            <div id="chat-messages" class="space-y-3 max-h-72 overflow-y-auto mb-4 pr-1">
+                                <div class="p-4 rounded-lg bg-archive-canvas border border-archive-hairline text-xs sm:text-sm text-archive-ink leading-relaxed">
+                                    <span class="font-mono text-[10px] uppercase tracking-wider font-semibold text-archive-gold block mb-1">Kurator Senior AI</span>
+                                    Saya telah mengkaji struktur visual lukisan ini. Silakan ajukan pertanyaan seputar teknik sapuan kuas, harmoni warna, atau tafsir simbolis di balik karya ini.
+                                </div>
+                            </div>
+
+                            <!-- Form Input Pertanyaan -->
+                            <form id="chat-form" onsubmit="handleChatSubmit(event)" class="flex gap-2">
+                                <input type="text" id="chat-input" placeholder="Ajukan pertanyaan kuratorial mengenai lukisan ini..." class="flex-grow bg-archive-canvas border border-archive-borderStrong focus:border-archive-crimson rounded-lg px-4 py-2.5 text-sm text-archive-ink placeholder-archive-muted focus:outline-none transition">
+                                <button type="submit" id="btn-send-chat" class="px-4 py-2.5 rounded-lg bg-archive-crimson hover:bg-archive-crimsonHover text-white font-semibold text-xs sm:text-sm flex items-center gap-1.5 transition shrink-0 cursor-pointer">
+                                    <span>Kirim</span>
+                                    <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+                                </button>
+                            </form>
+                        </section>
+
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer Institusional -->
+    <footer class="border-t border-archive-hairline bg-archive-paper py-6 mt-12">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-archive-muted">
+            <div class="flex items-center gap-2">
+                <span class="font-serif text-base font-bold text-archive-ink">Kurator Seni AI</span>
+                <span>— Arsip Digital Apresiasi & Konservasi Estetika</span>
+            </div>
+            <p class="font-mono text-[11px]">MULTIMODAL CURATORIAL ENGINE • SPECTRAL PIGMENT ANALYZER</p>
+        </div>
+    </footer>
+
+    <!-- Canvas Tersembunyi untuk Ekspor Kartu Dossier PNG -->
+    <canvas id="export-card-canvas" class="hidden"></canvas>
+
+    <!-- Modal Kamera Langsung (Viewfinder Medium Format Pro) -->
+    <div id="camera-modal" class="hidden fixed inset-0 z-50 bg-neutral-950/85 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-[#141413] border border-neutral-800 rounded-xl max-w-2xl w-full overflow-hidden shadow-2xl flex flex-col text-white">
+            <!-- Header Viewfinder -->
+            <div class="px-5 py-3.5 border-b border-neutral-800 flex items-center justify-between bg-[#1A1918]">
+                <div class="flex items-center gap-3">
+                    <div class="w-8 h-8 rounded-lg bg-archive-crimson/20 border border-archive-crimson/40 flex items-center justify-center text-[#E5C896]">
+                        <i data-lucide="aperture" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h3 class="font-serif text-lg font-bold tracking-wide text-white">Viewfinder Dokumentasi Karya</h3>
+                            <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-neutral-800 text-[#E5C896] border border-neutral-700">OPTICAL 4:3</span>
+                        </div>
+                        <p class="text-[11px] text-neutral-400">Sejajarkan tepi bingkai lukisan dengan tanda potong (crop marks)</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeCameraModal()" class="p-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white transition cursor-pointer" title="Tutup Viewfinder">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Area Live Video Stream -->
+            <div class="relative bg-black aspect-[4/3] w-full flex items-center justify-center overflow-hidden">
+                <video id="camera-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+
+                <!-- Overlay Medium-Format Crop Marks & Grid 3x3 -->
+                <div id="camera-guides" class="pointer-events-none absolute inset-6 border border-white/20">
+                    <!-- Grid 3x3 Halus -->
+                    <div class="absolute inset-y-0 left-1/3 w-[1px] bg-white/15"></div>
+                    <div class="absolute inset-y-0 left-2/3 w-[1px] bg-white/15"></div>
+                    <div class="absolute inset-x-0 top-1/3 h-[1px] bg-white/15"></div>
+                    <div class="absolute inset-x-0 top-2/3 h-[1px] bg-white/15"></div>
+
+                    <!-- Crop Marks Sudut Emas -->
+                    <div class="absolute -top-0.5 -left-0.5 w-7 h-7 border-t-2 border-l-2 border-[#E5C896]"></div>
+                    <div class="absolute -top-0.5 -right-0.5 w-7 h-7 border-t-2 border-r-2 border-[#E5C896]"></div>
+                    <div class="absolute -bottom-0.5 -left-0.5 w-7 h-7 border-b-2 border-l-2 border-[#E5C896]"></div>
+                    <div class="absolute -bottom-0.5 -right-0.5 w-7 h-7 border-b-2 border-r-2 border-[#E5C896]"></div>
+
+                    <!-- Crosshair Tengah -->
+                    <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 flex items-center justify-center opacity-60">
+                        <div class="w-full h-[1px] bg-[#E5C896]"></div>
+                        <div class="h-full w-[1px] bg-[#E5C896] absolute"></div>
+                    </div>
+                </div>
+
+                <!-- Status / Fallback jika WebRTC dibatasi -->
+                <div id="camera-status" class="hidden absolute inset-0 bg-[#141413]/95 p-6 flex flex-col items-center justify-center text-center">
+                    <i data-lucide="camera-off" class="w-10 h-10 text-[#E5C896] mb-3"></i>
+                    <p id="camera-status-text" class="text-sm text-white font-medium mb-1">Mengaktifkan lensa kamera...</p>
+                    <p class="text-xs text-neutral-400 max-w-xs mb-5">Anda juga dapat langsung memakai kamera bawaan perangkat untuk memotret lukisan.</p>
+                    <button type="button" onclick="triggerNativeCameraFallback()" class="px-4 py-2.5 rounded-lg bg-archive-crimson hover:bg-archive-crimsonHover text-white text-xs font-semibold flex items-center gap-2 transition cursor-pointer">
+                        <i data-lucide="smartphone" class="w-4 h-4"></i>
+                        <span>Buka Kamera Bawaan Perangkat</span>
+                    </button>
+                </div>
+
+                <!-- Kilatan Shutter -->
+                <div id="camera-flash" class="pointer-events-none absolute inset-0 bg-white opacity-0 transition-opacity duration-150"></div>
+            </div>
+
+            <!-- Kontrol Viewfinder -->
+            <div class="safe-modal-bottom px-5 py-4 bg-[#1A1918] border-t border-neutral-800 flex items-center justify-between gap-3">
+                <button type="button" onclick="switchCameraFacingMode()" id="btn-switch-camera" class="px-3.5 py-2.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 text-xs font-medium flex items-center gap-2 transition cursor-pointer" title="Ganti Kamera Depan / Belakang">
+                    <i data-lucide="refresh-cw" class="w-4 h-4 text-[#E5C896]"></i>
+                    <span class="hidden sm:inline">Balik Kamera</span>
+                </button>
+
+                <!-- Tombol Rana (Shutter) Ergonomis -->
+                <button type="button" onclick="capturePhotoFromStream()" id="btn-capture-photo" class="px-6 py-3 rounded-full bg-archive-crimson hover:bg-archive-crimsonHover text-white font-semibold text-xs sm:text-sm shadow-lg flex items-center gap-2.5 transition transform active:scale-95 cursor-pointer border border-white/15">
+                    <span class="w-3 h-3 rounded-full bg-white ring-2 ring-white/40"></span>
+                    <span>Abadikan Karya</span>
+                </button>
+
+                <button type="button" onclick="triggerNativeCameraFallback()" class="px-3.5 py-2.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white border border-neutral-700 text-xs font-medium flex items-center gap-1.5 transition cursor-pointer" title="Gunakan Aplikasi Kamera HP">
+                    <i data-lucide="smartphone" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Kamera HP</span>
+                </button>
+            </div>
+        </div>
+        <canvas id="camera-capture-canvas" class="hidden"></canvas>
+    </div>
+
+    <!-- Modal Pengaturan Gemini API Key (Untuk APK / GitHub Pages Mandiri) -->
+    <div id="apikey-modal" class="hidden fixed inset-0 z-50 bg-neutral-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-archive-paper border border-archive-hairline rounded-xl max-w-lg w-full overflow-hidden shadow-2xl flex flex-col">
+            <div class="px-5 py-4 bg-archive-ink text-white flex items-center justify-between border-b border-neutral-800">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-archive-gold/20 border border-[#E5C896]/40 flex items-center justify-center text-[#E5C896]">
+                        <i data-lucide="key-round" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-serif text-lg font-bold text-white">Koneksi Gemini Vision API</h3>
+                        <p class="text-[11px] text-neutral-300">Wajib diisi saat aplikasi dijalankan sebagai APK atau GitHub Pages</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeApiKeyModal()" class="p-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white transition cursor-pointer">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <div class="p-5 space-y-4">
+                <div class="p-3.5 rounded-lg bg-archive-crimsonLight border border-archive-crimson/20 text-xs text-archive-ink leading-relaxed">
+                    <strong class="text-archive-crimson block mb-1">Mengapa muncul "Permission denied on the service"?</strong>
+                    Saat dikompilasi menjadi <strong>Android APK</strong> atau dibuka di luar lingkungan pratinjau, aplikasi tidak lagi menerima kunci API bawaan. Masukkan <strong>Gemini API Key</strong> gratis Anda dari Google AI Studio agar fitur analisis AI & Tanya Kurator aktif penuh di HP Anda.
+                </div>
+
+                <div>
+                    <label for="gemini-apikey-input" class="block font-mono text-[11px] uppercase tracking-wider font-semibold text-archive-ink mb-1.5">
+                        Gemini API Key (Disimpan Lokal di Perangkat)
+                    </label>
+                    <div class="flex gap-2">
+                        <input type="password" id="gemini-apikey-input" placeholder="AIzaSy..." class="flex-grow bg-archive-canvas border border-archive-borderStrong focus:border-archive-crimson rounded-lg px-3.5 py-2.5 text-xs sm:text-sm font-mono text-archive-ink focus:outline-none">
+                        <button type="button" onclick="toggleApiKeyVisibility()" class="px-3 py-2 rounded-lg bg-archive-subtle hover:bg-archive-hairline text-archive-ink border border-archive-hairline text-xs cursor-pointer" title="Tampilkan / Sembunyikan">
+                            <i data-lucide="eye" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    <p class="text-[11px] text-archive-muted mt-1.5">
+                        Dapatkan kunci gratis di <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="text-archive-crimson underline font-medium">aistudio.google.com/apikey</a>. Kunci hanya disimpan di penyimpanan lokal perangkat Anda.
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-archive-hairline">
+                    <button type="button" onclick="clearSavedApiKey()" class="px-3 py-2 rounded-lg text-xs font-medium text-archive-muted hover:text-archive-crimson hover:bg-archive-crimsonLight transition cursor-pointer">
+                        Hapus Kunci
+                    </button>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="closeApiKeyModal()" class="px-3.5 py-2 rounded-lg bg-archive-subtle hover:bg-archive-hairline text-archive-ink text-xs font-medium transition cursor-pointer">
+                            Batal
+                        </button>
+                        <button type="button" onclick="saveUserApiKey()" class="px-4 py-2 rounded-lg bg-archive-crimson hover:bg-archive-crimsonHover text-white text-xs font-semibold shadow-sm transition cursor-pointer">
+                            Simpan & Aktifkan AI
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Paket Build Android APK & GitHub Actions -->
+    <div id="apk-build-modal" class="hidden fixed inset-0 z-50 bg-neutral-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+        <div class="bg-archive-paper border border-archive-hairline rounded-xl max-w-3xl w-full overflow-hidden shadow-2xl flex flex-col my-auto max-h-[92vh]">
+            <!-- Header Modal -->
+            <div class="px-5 sm:px-6 py-4 bg-archive-ink text-white flex items-center justify-between border-b border-neutral-800 shrink-0">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-lg bg-archive-crimson/30 border border-[#E5C896]/40 flex items-center justify-center text-[#E5C896]">
+                        <i data-lucide="package-check" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h3 class="font-serif text-xl font-bold tracking-wide text-white">Paket Build Android APK & GitHub</h3>
+                            <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-[#E5C896]/20 text-[#E5C896] border border-[#E5C896]/30">CAPACITOR + TWA</span>
+                        </div>
+                        <p class="text-xs text-neutral-300">Kompilasi otomatis <code class="text-[#E5C896]">index.html</code> menjadi file instalasi <code class="text-[#E5C896]">Kurator-Seni-AI.apk</code> di GitHub</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeApkBuildModal()" class="p-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white transition cursor-pointer" title="Tutup">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Konten Scrollable -->
+            <div class="p-5 sm:p-6 overflow-y-auto space-y-6 safe-modal-bottom">
+                <!-- Status Kesiapan Sistem -->
+                <div class="p-4 rounded-xl bg-archive-subtle border border-archive-hairline flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-start gap-3">
+                        <i data-lucide="shield-check" class="w-5 h-5 text-emerald-700 shrink-0 mt-0.5"></i>
+                        <div>
+                            <h4 class="text-xs sm:text-sm font-bold text-archive-ink">Kesiapan Native Android WebView & PWA Terverifikasi</h4>
+                            <p class="text-xs text-archive-muted mt-0.5">
+                                Ikon 512×512 & 192×192, Manifest Dinamis, Safe-Area Notch Android, Izin Kamera WebRTC + Native Fallback, serta Service Worker sudah tertanam aktif.
+                            </p>
+                        </div>
+                    </div>
+                    <button type="button" id="btn-install-pwa-now" onclick="triggerPwaInstall()" class="hidden shrink-0 px-3.5 py-2 rounded-lg bg-archive-crimson hover:bg-archive-crimsonHover text-white text-xs font-semibold items-center gap-1.5 shadow-sm transition cursor-pointer">
+                        <i data-lucide="download-cloud" class="w-3.5 h-3.5"></i>
+                        <span>Instal Pintasan Sekarang</span>
+                    </button>
+                </div>
+
+                <!-- Bagian 1: Unduh 1-Klik File Konfigurasi Build -->
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <div>
+                            <span class="font-mono text-[10px] uppercase tracking-widest text-archive-gold font-semibold block">Langkah 01 — Unduh Berkas Build</span>
+                            <h4 class="font-serif text-lg font-bold text-archive-ink">Kit Otomatisasi GitHub Actions APK (Tanpa Android Studio)</h4>
+                        </div>
+                        <button type="button" onclick="downloadAllBuildFiles()" class="px-3 py-1.5 rounded-lg bg-archive-ink hover:bg-neutral-800 text-[#E5C896] text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
+                            <i data-lucide="folders" class="w-3.5 h-3.5"></i>
+                            <span>Unduh Semua (4 File)</span>
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <!-- File 1: GitHub Actions Workflow -->
+                        <div class="p-4 rounded-xl bg-archive-canvas border border-archive-hairline flex flex-col justify-between gap-3">
+                            <div>
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="font-mono text-xs font-bold text-archive-crimson">.github/workflows/build-apk.yml</span>
+                                    <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-archive-crimsonLight text-archive-crimson font-semibold">WAJIB</span>
+                                </div>
+                                <p class="text-xs text-archive-muted leading-relaxed">
+                                    Script GitHub Actions otomatis yang membungkus <code class="text-archive-ink">index.html</code> dengan Capacitor & Gradle menjadi file <strong class="text-archive-ink">Kurator-Seni-AI.apk</strong> siap instal.
+                                </p>
+                            </div>
+                            <div class="flex items-center gap-2 pt-1">
+                                <button type="button" onclick="downloadBuildFile('build-apk.yml')" class="flex-1 py-2 px-3 rounded-lg bg-archive-crimson hover:bg-archive-crimsonHover text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                                    <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                                    <span>Unduh .yml</span>
+                                </button>
+                                <button type="button" onclick="copyBuildFile('build-apk.yml')" class="py-2 px-3 rounded-lg bg-archive-paper hover:bg-archive-subtle text-archive-ink border border-archive-hairline text-xs font-medium flex items-center justify-center gap-1 transition cursor-pointer" title="Salin isi build-apk.yml">
+                                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                    <span>Salin</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- File 2: capacitor.config.json -->
+                        <div class="p-4 rounded-xl bg-archive-canvas border border-archive-hairline flex flex-col justify-between gap-3">
+                            <div>
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="font-mono text-xs font-bold text-archive-ink">capacitor.config.json</span>
+                                    <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-archive-goldLight text-archive-gold font-semibold">ANDROID</span>
+                                </div>
+                                <p class="text-xs text-archive-muted leading-relaxed">
+                                    Konfigurasi identitas aplikasi Android (<code class="text-archive-ink">id.kuratorseni.ai</code>), nama paket, orientasi layar, dan izin akses media/kamera WebView.
+                                </p>
+                            </div>
+                            <div class="flex items-center gap-2 pt-1">
+                                <button type="button" onclick="downloadBuildFile('capacitor.config.json')" class="flex-1 py-2 px-3 rounded-lg bg-archive-paper hover:bg-archive-subtle text-archive-ink border border-archive-borderStrong text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                                    <i data-lucide="download" class="w-3.5 h-3.5 text-archive-gold"></i>
+                                    <span>Unduh Config</span>
+                                </button>
+                                <button type="button" onclick="copyBuildFile('capacitor.config.json')" class="py-2 px-3 rounded-lg bg-archive-paper hover:bg-archive-subtle text-archive-ink border border-archive-hairline text-xs font-medium flex items-center justify-center gap-1 transition cursor-pointer">
+                                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                    <span>Salin</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- File 3: manifest.json -->
+                        <div class="p-4 rounded-xl bg-archive-canvas border border-archive-hairline flex flex-col justify-between gap-3">
+                            <div>
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="font-mono text-xs font-bold text-archive-ink">manifest.json</span>
+                                    <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-archive-subtle text-archive-muted border border-archive-hairline">PWA / TWA</span>
+                                </div>
+                                <p class="text-xs text-archive-muted leading-relaxed">
+                                    Manifest standar W3C lengkap dengan ikon Base64 resolusi tinggi (192px & 512px) untuk GitHub Pages & PWABuilder APK.
+                                </p>
+                            </div>
+                            <div class="flex items-center gap-2 pt-1">
+                                <button type="button" onclick="downloadBuildFile('manifest.json')" class="flex-1 py-2 px-3 rounded-lg bg-archive-paper hover:bg-archive-subtle text-archive-ink border border-archive-borderStrong text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                                    <i data-lucide="download" class="w-3.5 h-3.5 text-archive-gold"></i>
+                                    <span>Unduh Manifest</span>
+                                </button>
+                                <button type="button" onclick="copyBuildFile('manifest.json')" class="py-2 px-3 rounded-lg bg-archive-paper hover:bg-archive-subtle text-archive-ink border border-archive-hairline text-xs font-medium flex items-center justify-center gap-1 transition cursor-pointer">
+                                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                    <span>Salin</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- File 4: sw.js -->
+                        <div class="p-4 rounded-xl bg-archive-canvas border border-archive-hairline flex flex-col justify-between gap-3">
+                            <div>
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="font-mono text-xs font-bold text-archive-ink">sw.js</span>
+                                    <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-archive-subtle text-archive-muted border border-archive-hairline">OFFLINE</span>
+                                </div>
+                                <p class="text-xs text-archive-muted leading-relaxed">
+                                    Service Worker untuk penyimpanan cache luring (*offline-first*) agar lolos validasi 100% di PWABuilder & Bubblewrap TWA.
+                                </p>
+                            </div>
+                            <div class="flex items-center gap-2 pt-1">
+                                <button type="button" onclick="downloadBuildFile('sw.js')" class="flex-1 py-2 px-3 rounded-lg bg-archive-paper hover:bg-archive-subtle text-archive-ink border border-archive-borderStrong text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                                    <i data-lucide="download" class="w-3.5 h-3.5 text-archive-gold"></i>
+                                    <span>Unduh sw.js</span>
+                                </button>
+                                <button type="button" onclick="copyBuildFile('sw.js')" class="py-2 px-3 rounded-lg bg-archive-paper hover:bg-archive-subtle text-archive-ink border border-archive-hairline text-xs font-medium flex items-center justify-center gap-1 transition cursor-pointer">
+                                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                    <span>Salin</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bagian 2: Panduan Langkah demi Langkah -->
+                <div class="border-t border-archive-hairline pt-5">
+                    <span class="font-mono text-[10px] uppercase tracking-widest text-archive-crimson font-semibold block mb-1">Langkah 02 — Alur Kompilasi di GitHub</span>
+                    <h4 class="font-serif text-lg font-bold text-archive-ink mb-3">Cara Menghasilkan File Instalasi .APK Langsung dari GitHub</h4>
+
+                    <div class="space-y-2.5 text-xs sm:text-[13px] text-archive-ink">
+                        <div class="p-3.5 rounded-lg bg-archive-canvas border border-archive-hairline flex items-start gap-3">
+                            <span class="font-mono text-xs font-bold text-white bg-archive-ink w-6 h-6 rounded-full flex items-center justify-center shrink-0">1</span>
+                            <div>
+                                <p class="font-semibold">Susun Struktur Repositori GitHub Anda</p>
+                                <p class="text-archive-muted mt-0.5">
+                                    Simpan file aplikasi ini sebagai <code class="px-1.5 py-0.5 rounded bg-archive-subtle font-mono text-[11px]">index.html</code> di folder utama (*root*), bersama <code class="px-1.5 py-0.5 rounded bg-archive-subtle font-mono text-[11px]">manifest.json</code>, <code class="px-1.5 py-0.5 rounded bg-archive-subtle font-mono text-[11px]">sw.js</code>, dan <code class="px-1.5 py-0.5 rounded bg-archive-subtle font-mono text-[11px]">capacitor.config.json</code>.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="p-3.5 rounded-lg bg-archive-canvas border border-archive-hairline flex items-start gap-3">
+                            <span class="font-mono text-xs font-bold text-white bg-archive-ink w-6 h-6 rounded-full flex items-center justify-center shrink-0">2</span>
+                            <div>
+                                <p class="font-semibold">Tambahkan Workflow GitHub Actions</p>
+                                <p class="text-archive-muted mt-0.5">
+                                    Buat folder <code class="px-1.5 py-0.5 rounded bg-archive-subtle font-mono text-[11px]">.github/workflows/</code> di repositori Anda lalu unggah file <code class="px-1.5 py-0.5 rounded bg-archive-subtle font-mono text-[11px]">build-apk.yml</code> ke dalamnya.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="p-3.5 rounded-lg bg-archive-canvas border border-archive-hairline flex items-start gap-3">
+                            <span class="font-mono text-xs font-bold text-white bg-archive-crimson w-6 h-6 rounded-full flex items-center justify-center shrink-0">3</span>
+                            <div>
+                                <p class="font-semibold">Unduh File <code class="text-archive-crimson">Kurator-Seni-AI.apk</code> dari Tab Actions</p>
+                                <p class="text-archive-muted mt-0.5">
+                                    Setiap kali Anda melakukan <em>push</em>, GitHub Actions otomatis membangun proyek Android dan menyediakan file <strong class="text-archive-ink">Kurator-Seni-AI.apk</strong> di menu <strong>Actions → Build Android APK → Artifacts</strong>. Anda juga dapat mengaktifkan <strong>GitHub Pages</strong> lalu memaketkannya via <strong>PWABuilder.com</strong>.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // KONFIGURASI API & STATE GLOBAL
+        // ==========================================
+        const DEFAULT_ENV_API_KEY = "";
+        const STORAGE_API_KEY = "kurator_seni_gemini_api_key";
+        const GEMINI_MODEL = "gemini-3-flash-preview";
+
+        function getActiveApiKey() {
+            const saved = (localStorage.getItem(STORAGE_API_KEY) || "").trim();
+            if (saved) return saved;
+            return (DEFAULT_ENV_API_KEY || "").trim();
+        }
+
+        function openApiKeyModal() {
+            const input = document.getElementById('gemini-apikey-input');
+            input.value = localStorage.getItem(STORAGE_API_KEY) || "";
+            document.getElementById('apikey-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeApiKeyModal() {
+            document.getElementById('apikey-modal').classList.add('hidden');
+        }
+
+        function toggleApiKeyVisibility() {
+            const input = document.getElementById('gemini-apikey-input');
+            input.type = input.type === 'password' ? 'text' : 'password';
+        }
+
+        function saveUserApiKey() {
+            const val = document.getElementById('gemini-apikey-input').value.trim();
+            if (!val) {
+                showToast('Masukkan Gemini API Key terlebih dahulu.', 'error');
+                return;
+            }
+            localStorage.setItem(STORAGE_API_KEY, val);
+            updateApiKeyStatusBadge();
+            closeApiKeyModal();
+            showToast('Gemini API Key berhasil disimpan di perangkat!', 'success');
+        }
+
+        function clearSavedApiKey() {
+            localStorage.removeItem(STORAGE_API_KEY);
+            document.getElementById('gemini-apikey-input').value = '';
+            updateApiKeyStatusBadge();
+            showToast('API Key lokal telah dihapus.', 'info');
+        }
+
+        function updateApiKeyStatusBadge() {
+            const indicator = document.getElementById('api-status-indicator');
+            const btn = document.getElementById('header-btn-apikey');
+            const hasKey = Boolean(getActiveApiKey());
+            if (indicator) {
+                indicator.textContent = hasKey ? 'CURATORIAL VISION ENGINE: TERHUBUNG' : 'VISION ENGINE: MODE MANDIRI / SET KEY';
+            }
+            if (btn) {
+                if (hasKey) {
+                    btn.classList.remove('border-archive-crimson', 'bg-archive-crimsonLight');
+                    btn.classList.add('border-archive-hairline', 'bg-archive-paper');
+                } else {
+                    btn.classList.add('border-archive-crimson', 'bg-archive-crimsonLight');
+                }
+            }
+        }
+
+        let currentImageBase64 = null;
+        let currentImageMimeType = "image/jpeg";
+        let currentArtworkName = "Karya Seni";
+        let currentAnalysisData = null;
+        let currentDominantPigments = [];
+        let chatHistory = [];
+        let sampleArtworksData = [];
+
+        // State Inspeksi & Kamera
+        let isLoupeActive = false;
+        let isGridActive = false;
+        let cameraStream = null;
+        let currentFacingMode = "environment";
+        let deferredInstallPrompt = null;
+        let generatedAppIcons = { icon192: "", icon512: "" };
+
+        // ==========================================
+        // 0. INISIALISASI PWA MANIFEST, IKON & SERVICE WORKER
+        // ==========================================
+        function generateMuseumAppIcon(size) {
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+
+            // Latar Obsidian Museum
+            ctx.fillStyle = '#161616';
+            ctx.fillRect(0, 0, size, size);
+
+            // Bingkai Emas Perunggu
+            const pad = Math.round(size * 0.08);
+            ctx.strokeStyle = '#9A7B4F';
+            ctx.lineWidth = Math.max(2, Math.round(size * 0.02));
+            ctx.strokeRect(pad, pad, size - pad * 2, size - pad * 2);
+
+            // Aksen Sudut Merah Kuratorial
+            const corner = Math.round(size * 0.14);
+            ctx.fillStyle = '#7A1C1C';
+            ctx.fillRect(pad, pad, corner, corner);
+
+            // Monogram Serif "K"
+            ctx.fillStyle = '#E5C896';
+            ctx.font = `bold ${Math.round(size * 0.52)}px Georgia, serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('K', size / 2, size / 2 + Math.round(size * 0.03));
+
+            return canvas.toDataURL('image/png');
+        }
+
+        function initializeNativeAndPwaReadiness() {
+            // 1. Buat Ikon Resolusi Tinggi 192x192 dan 512x512 secara otomatis
+            generatedAppIcons.icon192 = generateMuseumAppIcon(192);
+            generatedAppIcons.icon512 = generateMuseumAppIcon(512);
+
+            const appleIcon = document.getElementById('dynamic-apple-icon');
+            if (appleIcon) appleIcon.href = generatedAppIcons.icon192;
+
+            // 2. Buat & Pasang Manifest Dinamis (Blob URL) agar selalu valid di GitHub Pages & PWABuilder
+            const manifestObj = {
+                name: "Kurator Seni AI — Arsip Kuratorial & Analisis Lukisan",
+                short_name: "Kurator Seni",
+                description: "Aplikasi analisis estetika, atribusi gaya, bedah sapuan kuas, dan ekstraksi pigmen lukisan berbasis AI.",
+                start_url: "./index.html",
+                scope: "./",
+                display: "standalone",
+                orientation: "portrait",
+                theme_color: "#161616",
+                background_color: "#F8F7F4",
+                categories: ["education", "art", "photography"],
+                icons: [
+                    {
+                        src: generatedAppIcons.icon192,
+                        sizes: "192x192",
+                        type: "image/png",
+                        purpose: "any maskable"
+                    },
+                    {
+                        src: generatedAppIcons.icon512,
+                        sizes: "512x512",
+                        type: "image/png",
+                        purpose: "any maskable"
+                    }
+                ]
+            };
+
+            try {
+                const manifestBlob = new Blob([JSON.stringify(manifestObj, null, 2)], { type: 'application/manifest+json' });
+                const manifestUrl = URL.createObjectURL(manifestBlob);
+                const manifestLink = document.getElementById('dynamic-manifest-link');
+                if (manifestLink) manifestLink.href = manifestUrl;
+            } catch (e) {
+                console.warn('Dynamic manifest fallback:', e);
+            }
+
+            // 3. Daftarkan Service Worker (Coba sw.js eksternal di GitHub Pages, fallback ke inline Blob SW)
+            if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+                navigator.serviceWorker.register('./sw.js').catch(() => {
+                    try {
+                        const swCode = `
+                            const CACHE_NAME = 'kurator-seni-ai-v1';
+                            self.addEventListener('install', (e) => {
+                                self.skipWaiting();
+                            });
+                            self.addEventListener('activate', (e) => {
+                                e.waitUntil(self.clients.claim());
+                            });
+                            self.addEventListener('fetch', (e) => {
+                                if (e.request.method !== 'GET') return;
+                                e.respondWith(
+                                    fetch(e.request).catch(() => caches.match(e.request))
+                                );
+                            });
+                        `;
+                        const swBlob = new Blob([swCode], { type: 'application/javascript' });
+                        const swUrl = URL.createObjectURL(swBlob);
+                        navigator.serviceWorker.register(swUrl).catch(() => {});
+                    } catch (err) {}
+                });
+            }
+
+            // 4. Tangkap Event Instalasi PWA (beforeinstallprompt)
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredInstallPrompt = e;
+                const installBtn = document.getElementById('btn-install-pwa-now');
+                if (installBtn) {
+                    installBtn.classList.remove('hidden');
+                    installBtn.classList.add('inline-flex');
+                }
+            });
+
+            // Deteksi apakah sedang berjalan di dalam APK Capacitor / TWA
+            const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone || document.referrer.includes('android-app://');
+            const envBadge = document.getElementById('apk-env-badge');
+            if (envBadge && isStandalone) {
+                envBadge.textContent = 'MODE APLIKASI NATIVE';
+            }
+        }
+
+        async function triggerPwaInstall() {
+            if (!deferredInstallPrompt) {
+                showToast('Gunakan menu browser "Tambahkan ke Layar Utama" atau unduh file build APK GitHub.', 'info');
+                return;
+            }
+            deferredInstallPrompt.prompt();
+            const { outcome } = await deferredInstallPrompt.userChoice;
+            if (outcome === 'accepted') {
+                showToast('Pintasan aplikasi berhasil dipasang!', 'success');
+            }
+            deferredInstallPrompt = null;
+        }
+
+        // ==========================================
+        // 0B. MODAL & GENERATOR BERKAS BUILD APK GITHUB
+        // ==========================================
+        function openApkBuildModal() {
+            document.getElementById('apk-build-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeApkBuildModal() {
+            document.getElementById('apk-build-modal').classList.add('hidden');
+        }
+
+        function getBuildFileContent(fileName) {
+            if (fileName === 'manifest.json') {
+                return JSON.stringify({
+                    name: "Kurator Seni AI — Arsip Kuratorial & Analisis Lukisan",
+                    short_name: "Kurator Seni",
+                    description: "Sistem Atribusi Gaya, Bedah Teknis Kanvas & Dokumentasi Kuratorial Lukisan berbasis AI.",
+                    start_url: "./index.html",
+                    scope: "./",
+                    display: "standalone",
+                    orientation: "portrait",
+                    theme_color: "#161616",
+                    background_color: "#F8F7F4",
+                    icons: [
+                        {
+                            src: generatedAppIcons.icon192 || "./icon-192.png",
+                            sizes: "192x192",
+                            type: "image/png",
+                            purpose: "any maskable"
+                        },
+                        {
+                            src: generatedAppIcons.icon512 || "./icon-512.png",
+                            sizes: "512x512",
+                            type: "image/png",
+                            purpose: "any maskable"
+                        }
+                    ]
+                }, null, 2);
+            }
+
+            if (fileName === 'sw.js') {
+                return `const CACHE_NAME = 'kurator-seni-ai-v1';
+const ASSETS_TO_CACHE = [
+  './',
+  './index.html',
+  './manifest.json'
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS_TO_CACHE))
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    )
+  );
+  self.clients.claim();
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      return cached || fetch(event.request).then((response) => {
+        const clone = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        return response;
+      }).catch(() => caches.match('./index.html'));
+    })
+  );
+});
+`;
+            }
+
+            if (fileName === 'capacitor.config.json') {
+                return JSON.stringify({
+                    appId: "id.kuratorseni.ai",
+                    appName: "Kurator Seni AI",
+                    webDir: "www",
+                    bundledWebRuntime: false,
+                    server: {
+                        androidScheme: "https"
+                    },
+                    android: {
+                        allowMixedContent: true,
+                        captureInput: true,
+                        webContentsDebuggingEnabled: false
+                    }
+                }, null, 2);
+            }
+
+            if (fileName === 'build-apk.yml') {
+                return `name: Build Android APK (Kurator Seni AI)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repositori
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17 (Android Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Siapkan Folder Web Assets (www)
+        run: |
+          mkdir -p www
+          cp index.html www/
+          [ -f manifest.json ] && cp manifest.json www/ || true
+          [ -f sw.js ] && cp sw.js www/ || true
+
+      - name: Inisialisasi Proyek Capacitor Android
+        run: |
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init "Kurator Seni AI" "id.kuratorseni.ai" --web-dir=www
+          npx cap add android
+
+      - name: Konfigurasi Izin Kamera & Penyimpanan di AndroidManifest.xml
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          sed -i 's|<application|<uses-permission android:name="android.permission.CAMERA" />\\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\\n    <application|' "$MANIFEST"
+          npx cap sync android
+
+      - name: Kompilasi Debug APK dengan Gradle
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Unggah Artefak Kurator-Seni-AI.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kurator-Seni-AI-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+`;
+            }
+            return '';
+        }
+
+        function triggerSafeDownload(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+        }
+
+        function downloadBuildFile(fileName) {
+            const content = getBuildFileContent(fileName);
+            const mime = fileName.endsWith('.json') ? 'application/json' : (fileName.endsWith('.js') ? 'application/javascript' : 'text/yaml');
+            const blob = new Blob([content], { type: `${mime};charset=utf-8` });
+            triggerSafeDownload(blob, fileName);
+            showToast(`Berkas ${fileName} berhasil diunduh.`, 'success');
+        }
+
+        function copyBuildFile(fileName) {
+            const content = getBuildFileContent(fileName);
+            copyTextToClipboard(content, `Isi berkas ${fileName} disalin ke papan klip.`);
+        }
+
+        function downloadAllBuildFiles() {
+            const files = ['build-apk.yml', 'capacitor.config.json', 'manifest.json', 'sw.js'];
+            files.forEach((f, idx) => {
+                setTimeout(() => downloadBuildFile(f), idx * 350);
+            });
+        }
+
+        // ==========================================
+        // 1. GENERATOR 3 KARYA REFERENSI KURATORIAL
+        // ==========================================
+        function generateSampleArtworks() {
+            const samples = [
+                {
+                    id: "LOT-01",
+                    name: "Pusaran Malam di Atas Bukit",
+                    style: "Pasca-Impresionisme",
+                    year: "Ref. 1889",
+                    draw: (ctx, w, h) => {
+                        const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+                        skyGrad.addColorStop(0, "#0B192C");
+                        skyGrad.addColorStop(0.6, "#1E3E62");
+                        skyGrad.addColorStop(1, "#3B6998");
+                        ctx.fillStyle = skyGrad;
+                        ctx.fillRect(0, 0, w, h);
+
+                        const swirls = [
+                            { x: w * 0.35, y: h * 0.32, r: 65, c: "#6096B4" },
+                            { x: w * 0.62, y: h * 0.28, r: 50, c: "#93BFCF" },
+                            { x: w * 0.5, y: h * 0.45, r: 40, c: "#3B6998" }
+                        ];
+                        swirls.forEach(s => {
+                            for (let a = 0; a < Math.PI * 6; a += 0.25) {
+                                const rad = (a / (Math.PI * 6)) * s.r;
+                                const px = s.x + Math.cos(a) * rad;
+                                const py = s.y + Math.sin(a) * rad * 0.7;
+                                ctx.strokeStyle = a % 0.5 < 0.25 ? s.c : "#E5C158";
+                                ctx.lineWidth = 3;
+                                ctx.beginPath();
+                                ctx.arc(px, py, 3, 0, Math.PI * 1.2);
+                                ctx.stroke();
+                            }
+                        });
+
+                        const stars = [
+                            { x: w * 0.82, y: h * 0.2, r: 22, c: "#F4CE14" },
+                            { x: w * 0.2, y: h * 0.18, r: 10, c: "#FFF78A" },
+                            { x: w * 0.48, y: h * 0.14, r: 8, c: "#FFE382" },
+                            { x: w * 0.7, y: h * 0.42, r: 9, c: "#F4CE14" }
+                        ];
+                        stars.forEach(st => {
+                            ctx.fillStyle = "rgba(244, 206, 20, 0.25)";
+                            ctx.beginPath(); ctx.arc(st.x, st.y, st.r * 1.8, 0, Math.PI * 2); ctx.fill();
+                            ctx.fillStyle = st.c;
+                            ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2); ctx.fill();
+                        });
+
+                        ctx.fillStyle = "#16213E";
+                        ctx.beginPath();
+                        ctx.moveTo(0, h * 0.78);
+                        ctx.quadraticCurveTo(w * 0.4, h * 0.65, w, h * 0.75);
+                        ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.fill();
+
+                        ctx.fillStyle = "#0F172A";
+                        ctx.beginPath();
+                        ctx.moveTo(w * 0.14, h);
+                        ctx.quadraticCurveTo(w * 0.12, h * 0.45, w * 0.18, h * 0.18);
+                        ctx.quadraticCurveTo(w * 0.24, h * 0.45, w * 0.23, h);
+                        ctx.fill();
+                    }
+                },
+                {
+                    id: "LOT-02",
+                    name: "Ombak Agung & Puncak Salju",
+                    style: "Ukiyo-e Jepang",
+                    year: "Ref. 1831",
+                    draw: (ctx, w, h) => {
+                        ctx.fillStyle = "#F2E8D5";
+                        ctx.fillRect(0, 0, w, h);
+
+                        ctx.fillStyle = "#D8C3A5";
+                        ctx.beginPath(); ctx.arc(w * 0.72, h * 0.28, 36, 0, Math.PI * 2); ctx.fill();
+
+                        ctx.fillStyle = "#2B4C7E";
+                        ctx.beginPath();
+                        ctx.moveTo(w * 0.55, h * 0.78);
+                        ctx.lineTo(w * 0.75, h * 0.48);
+                        ctx.lineTo(w * 0.95, h * 0.78);
+                        ctx.fill();
+
+                        ctx.fillStyle = "#FFFFFF";
+                        ctx.beginPath();
+                        ctx.moveTo(w * 0.69, h * 0.57);
+                        ctx.lineTo(w * 0.75, h * 0.48);
+                        ctx.lineTo(w * 0.81, h * 0.57);
+                        ctx.lineTo(w * 0.77, h * 0.54);
+                        ctx.lineTo(w * 0.75, h * 0.58);
+                        ctx.lineTo(w * 0.72, h * 0.54);
+                        ctx.fill();
+
+                        ctx.fillStyle = "#1D3557";
+                        ctx.beginPath();
+                        ctx.moveTo(0, h);
+                        ctx.lineTo(0, h * 0.45);
+                        ctx.bezierCurveTo(w * 0.15, h * 0.15, w * 0.48, h * 0.15, w * 0.56, h * 0.36);
+                        ctx.bezierCurveTo(w * 0.42, h * 0.32, w * 0.32, h * 0.52, w * 0.52, h * 0.72);
+                        ctx.lineTo(w, h * 0.78);
+                        ctx.lineTo(w, h);
+                        ctx.fill();
+
+                        ctx.fillStyle = "#F8F9FA";
+                        for (let i = 0; i < 14; i++) {
+                            const fx = w * 0.45 + Math.cos(i * 0.4) * 35;
+                            const fy = h * 0.25 + Math.sin(i * 0.4) * 28;
+                            ctx.beginPath(); ctx.arc(fx, fy, 6 + (i % 4), 0, Math.PI * 2); ctx.fill();
+                        }
+                    }
+                },
+                {
+                    id: "LOT-03",
+                    name: "Komposisi Primer Geometri",
+                    style: "Neoplastisisme",
+                    year: "Ref. 1921",
+                    draw: (ctx, w, h) => {
+                        ctx.fillStyle = "#F7F5EE";
+                        ctx.fillRect(0, 0, w, h);
+
+                        ctx.fillStyle = "#D62828";
+                        ctx.fillRect(w * 0.28, 0, w * 0.72, h * 0.65);
+
+                        ctx.fillStyle = "#1D4ED8";
+                        ctx.fillRect(0, h * 0.65, w * 0.28, h * 0.35);
+
+                        ctx.fillStyle = "#FACC15";
+                        ctx.fillRect(w * 0.85, h * 0.82, w * 0.15, h * 0.18);
+
+                        ctx.fillStyle = "#111111";
+                        const lw = 9;
+                        ctx.fillRect(w * 0.28 - lw / 2, 0, lw, h);
+                        ctx.fillRect(0, h * 0.65 - lw / 2, w, lw);
+                        ctx.fillRect(0, h * 0.32 - lw / 2, w * 0.28, lw);
+                        ctx.fillRect(w * 0.85 - lw / 2, h * 0.65, lw, h * 0.35);
+                        ctx.fillRect(w * 0.85, h * 0.82 - lw / 2, w * 0.15, lw);
+                    }
+                }
+            ];
+
+            const galleryContainer = document.getElementById('sample-gallery');
+            galleryContainer.innerHTML = '';
+
+            samples.forEach((sample, idx) => {
+                const offCanvas = document.createElement('canvas');
+                offCanvas.width = 480;
+                offCanvas.height = 360;
+                const ctx = offCanvas.getContext('2d');
+                sample.draw(ctx, offCanvas.width, offCanvas.height);
+                const dataUrl = offCanvas.toDataURL('image/jpeg', 0.92);
+
+                sampleArtworksData.push({
+                    name: sample.name,
+                    style: sample.style,
+                    dataUrl: dataUrl
+                });
+
+                const card = document.createElement('button');
+                card.type = 'button';
+                card.onclick = () => loadSampleArtwork(idx);
+                card.className = 'group text-left rounded-lg overflow-hidden bg-archive-canvas border border-archive-hairline hover:border-archive-gold transition-all p-1.5 flex flex-col gap-1.5 cursor-pointer';
+                card.innerHTML = `
+                    <div class="w-full aspect-[4/3] rounded overflow-hidden bg-neutral-200 relative border border-archive-hairline">
+                        <img src="${dataUrl}" alt="${sample.name}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
+                        <span class="absolute top-1 left-1 font-mono text-[9px] px-1.5 py-0.5 rounded bg-archive-ink/85 text-[#E5C896]">${sample.id}</span>
+                    </div>
+                    <div class="px-0.5">
+                        <p class="font-serif text-xs font-bold text-archive-ink truncate group-hover:text-archive-crimson transition">${sample.name}</p>
+                        <p class="font-mono text-[9px] text-archive-muted truncate">${sample.style}</p>
+                    </div>
+                `;
+                galleryContainer.appendChild(card);
+            });
+        }
+
+        // ==========================================
+        // 2. PENANGANAN BERKAS, KAMERA & LOUPE
+        // ==========================================
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const cameraNativeInput = document.getElementById('camera-native-input');
+
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('border-archive-crimson', 'bg-archive-subtle');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('border-archive-crimson', 'bg-archive-subtle');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('border-archive-crimson', 'bg-archive-subtle');
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                processImageFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                processImageFile(e.target.files[0]);
+            }
+        });
+
+        cameraNativeInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                closeCameraModal();
+                const file = e.target.files[0];
+                const timestamp = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace(':', '.');
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    loadImageIntoGallery(event.target.result, `Dokumentasi Kamera (${timestamp}).jpg`, file.type || 'image/jpeg');
+                    showToast('Foto lukisan dari kamera berhasil dimuat ke ruang inspeksi.', 'success');
+                };
+                reader.readAsDataURL(file);
+                e.target.value = '';
+            }
+        });
+
+        // Alat Inspeksi: Loupe Kaca Pembesar Sapuan Kuas
+        function toggleLoupeMode() {
+            isLoupeActive = !isLoupeActive;
+            const btn = document.getElementById('btn-toggle-loupe');
+            const loupe = document.getElementById('inspection-loupe');
+            const stage = document.getElementById('artwork-stage');
+
+            if (isLoupeActive) {
+                btn.classList.remove('bg-archive-paper', 'text-archive-ink');
+                btn.classList.add('bg-archive-ink', 'text-[#E5C896]', 'border-archive-ink');
+                stage.style.cursor = 'crosshair';
+                showToast('Mode Loupe aktif: arahkan kursor pada lukisan untuk inspeksi detail.', 'info');
+            } else {
+                btn.classList.add('bg-archive-paper', 'text-archive-ink');
+                btn.classList.remove('bg-archive-ink', 'text-[#E5C896]', 'border-archive-ink');
+                stage.style.cursor = 'default';
+                loupe.style.display = 'none';
+            }
+        }
+
+        function setupLoupeListeners() {
+            const stage = document.getElementById('artwork-stage');
+            const img = document.getElementById('artwork-preview');
+            const loupe = document.getElementById('inspection-loupe');
+
+            const moveLoupe = (clientX, clientY) => {
+                if (!isLoupeActive || !img.src) return;
+                const rect = img.getBoundingClientRect();
+                const x = clientX - rect.left;
+                const y = clientY - rect.top;
+
+                if (x < 0 || y < 0 || x > rect.width || y > rect.height) {
+                    loupe.style.display = 'none';
+                    return;
+                }
+
+                const zoom = 2.6;
+                const loupeHalf = 78;
+                loupe.style.display = 'block';
+                loupe.style.left = `${x - loupeHalf}px`;
+                loupe.style.top = `${y - loupeHalf}px`;
+                loupe.style.backgroundImage = `url('${img.src}')`;
+                loupe.style.backgroundSize = `${rect.width * zoom}px ${rect.height * zoom}px`;
+                loupe.style.backgroundPosition = `-${x * zoom - loupeHalf}px -${y * zoom - loupeHalf}px`;
+            };
+
+            stage.addEventListener('mousemove', (e) => moveLoupe(e.clientX, e.clientY));
+            stage.addEventListener('mouseleave', () => { loupe.style.display = 'none'; });
+            stage.addEventListener('pointermove', (e) => {
+                if (isLoupeActive && e.pointerType !== 'mouse') {
+                    moveLoupe(e.clientX, e.clientY);
+                }
+            });
+            stage.addEventListener('touchstart', (e) => {
+                if (isLoupeActive && e.touches[0]) {
+                    e.preventDefault();
+                    moveLoupe(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: false });
+            stage.addEventListener('touchmove', (e) => {
+                if (isLoupeActive && e.touches[0]) {
+                    e.preventDefault();
+                    moveLoupe(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: false });
+            stage.addEventListener('touchend', () => { loupe.style.display = 'none'; });
+            stage.addEventListener('pointerup', () => { loupe.style.display = 'none'; });
+        }
+
+        // Alat Inspeksi: Kisi Komposisi Rule-of-Thirds & Golden Ratio
+        function toggleCompositionGrid() {
+            isGridActive = !isGridActive;
+            const btn = document.getElementById('btn-toggle-grid');
+            const overlay = document.getElementById('composition-grid-overlay');
+
+            if (isGridActive) {
+                overlay.classList.remove('hidden');
+                btn.classList.remove('bg-archive-paper', 'text-archive-ink');
+                btn.classList.add('bg-archive-crimson', 'text-white', 'border-archive-crimson');
+            } else {
+                overlay.classList.add('hidden');
+                btn.classList.add('bg-archive-paper', 'text-archive-ink');
+                btn.classList.remove('bg-archive-crimson', 'text-white', 'border-archive-crimson');
+            }
+        }
+
+        // Modal Kamera WebRTC
+        async function openCameraModal() {
+            const modal = document.getElementById('camera-modal');
+            modal.classList.remove('hidden');
+            lucide.createIcons();
+            await startCameraStream();
+        }
+
+        function stopCameraStream() {
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(track => {
+                    try { track.stop(); } catch (e) {}
+                });
+                cameraStream = null;
+            }
+            const videoEl = document.getElementById('camera-video');
+            if (videoEl) videoEl.srcObject = null;
+        }
+
+        function closeCameraModal() {
+            stopCameraStream();
+            document.getElementById('camera-modal').classList.add('hidden');
+        }
+
+        async function startCameraStream() {
+            stopCameraStream();
+
+            const videoEl = document.getElementById('camera-video');
+            const statusEl = document.getElementById('camera-status');
+            const statusTextEl = document.getElementById('camera-status-text');
+            const captureBtn = document.getElementById('btn-capture-photo');
+
+            statusEl.classList.remove('hidden');
+            statusTextEl.textContent = 'Mengaktifkan lensa kamera...';
+            captureBtn.disabled = true;
+            captureBtn.classList.add('opacity-50', 'cursor-not-allowed');
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                statusTextEl.textContent = 'Browser tidak mendukung pratinjau kamera langsung.';
+                return;
+            }
+
+            try {
+                const constraints = {
+                    video: {
+                        facingMode: { ideal: currentFacingMode },
+                        width: { ideal: 1920 },
+                        height: { ideal: 1080 }
+                    },
+                    audio: false
+                };
+
+                cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+                videoEl.srcObject = cameraStream;
+
+                if (currentFacingMode === 'user') {
+                    videoEl.classList.add('scale-x-[-1]');
+                } else {
+                    videoEl.classList.remove('scale-x-[-1]');
+                }
+
+                await videoEl.play();
+                statusEl.classList.add('hidden');
+                captureBtn.disabled = false;
+                captureBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            } catch (err) {
+                console.warn('Camera fallback triggered:', err);
+                statusTextEl.textContent = 'Izin kamera ditolak atau perangkat kamera tidak terdeteksi.';
+            }
+        }
+
+        async function switchCameraFacingMode() {
+            currentFacingMode = currentFacingMode === 'environment' ? 'user' : 'environment';
+            await startCameraStream();
+            showToast(currentFacingMode === 'environment' ? 'Lensa utama (belakang) aktif' : 'Lensa depan aktif', 'info');
+        }
+
+        function triggerNativeCameraFallback() {
+            stopCameraStream();
+            cameraNativeInput.click();
+        }
+
+        function capturePhotoFromStream() {
+            const videoEl = document.getElementById('camera-video');
+            const captureCanvas = document.getElementById('camera-capture-canvas');
+            const flashEl = document.getElementById('camera-flash');
+
+            if (!cameraStream || !videoEl.videoWidth) {
+                showToast('Lensa belum siap untuk menangkap gambar.', 'error');
+                return;
+            }
+
+            flashEl.classList.remove('opacity-0');
+            flashEl.classList.add('opacity-90');
+
+            captureCanvas.width = videoEl.videoWidth;
+            captureCanvas.height = videoEl.videoHeight;
+            const ctx = captureCanvas.getContext('2d');
+
+            if (currentFacingMode === 'user') {
+                ctx.translate(captureCanvas.width, 0);
+                ctx.scale(-1, 1);
+            }
+            ctx.drawImage(videoEl, 0, 0, captureCanvas.width, captureCanvas.height);
+
+            const dataUrl = captureCanvas.toDataURL('image/jpeg', 0.92);
+            const timestamp = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace(':', '.');
+
+            setTimeout(() => {
+                flashEl.classList.remove('opacity-90');
+                flashEl.classList.add('opacity-0');
+                closeCameraModal();
+                loadImageIntoGallery(dataUrl, `Dokumentasi Kamera (${timestamp}).jpg`, 'image/jpeg');
+                showToast('Karya berhasil diabadikan ke ruang inspeksi.', 'success');
+            }, 150);
+        }
+
+        window.addEventListener('beforeunload', stopCameraStream);
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                if (!document.getElementById('camera-modal').classList.contains('hidden')) {
+                    closeCameraModal();
+                }
+                if (!document.getElementById('apk-build-modal').classList.contains('hidden')) {
+                    closeApkBuildModal();
+                }
+                if (!document.getElementById('apikey-modal').classList.contains('hidden')) {
+                    closeApiKeyModal();
+                }
+            }
+        });
+
+        function processImageFile(file) {
+            const validTypes = ['image/jpeg', 'image/png', 'image/webp'];
+            if (!validTypes.includes(file.type)) {
+                showToast('Format tidak didukung. Gunakan JPG, PNG, atau WEBP.', 'error');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                loadImageIntoGallery(event.target.result, file.name, file.type);
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function loadSampleArtwork(index) {
+            const sample = sampleArtworksData[index];
+            if (!sample) return;
+            loadImageIntoGallery(sample.dataUrl, sample.name, 'image/jpeg');
+            showToast(`Memuat arsip referensi: ${sample.name}`, 'info');
+        }
+
+        function gcd(a, b) {
+            return b === 0 ? a : gcd(b, a % b);
+        }
+
+        function loadImageIntoGallery(dataUrl, fileName, mimeType) {
+            const parts = dataUrl.split(',');
+            currentImageBase64 = parts[1];
+            currentImageMimeType = mimeType || 'image/jpeg';
+            currentArtworkName = fileName;
+            currentAnalysisData = null;
+            chatHistory = [];
+
+            // Perbarui Nomor Indeks Arsip Dinamis
+            const randomLot = String(Math.floor(100 + Math.random() * 899));
+            document.getElementById('archive-id-badge').textContent = `ARCHIVE ID: KSA-2026-${randomLot}`;
+
+            const previewImg = document.getElementById('artwork-preview');
+            previewImg.onload = () => {
+                const w = previewImg.naturalWidth;
+                const h = previewImg.naturalHeight;
+                const divisor = gcd(w, h);
+                const ratioStr = `${Math.round(w / divisor)}:${Math.round(h / divisor)}`;
+                document.getElementById('artwork-dimensions').textContent = `${w} × ${h} px • ${ratioStr}`;
+                extractDominantColors(previewImg);
+            };
+            previewImg.src = dataUrl;
+
+            document.getElementById('artwork-filename').textContent = fileName;
+            document.getElementById('drop-zone').classList.add('hidden');
+            document.getElementById('preview-wrapper').classList.remove('hidden');
+            document.getElementById('preview-wrapper').classList.add('flex');
+
+            document.getElementById('hero-banner').classList.add('hidden');
+            document.getElementById('btn-reset').classList.remove('hidden');
+            document.getElementById('btn-reset').classList.add('inline-flex');
+            document.getElementById('header-btn-export').classList.add('hidden');
+            document.getElementById('header-btn-copy').classList.add('hidden');
+
+            document.getElementById('analysis-results').classList.add('hidden');
+            document.getElementById('analysis-loading').classList.add('hidden');
+            document.getElementById('analysis-placeholder').classList.remove('hidden');
+
+            document.getElementById('chat-messages').innerHTML = `
+                <div class="p-4 rounded-lg bg-archive-canvas border border-archive-hairline text-xs sm:text-sm text-archive-ink leading-relaxed">
+                    <span class="font-mono text-[10px] uppercase tracking-wider font-semibold text-archive-gold block mb-1">Kurator Senior AI</span>
+                    Karya "<strong>${escapeHTML(fileName)}</strong>" telah terpasang di ruang inspeksi. Tekan tombol <strong>"Mulai Analisis Kuratorial"</strong> untuk menyusun dossier lengkap.
+                </div>
+            `;
+        }
+
+        function resetWorkspace() {
+            currentImageBase64 = null;
+            currentAnalysisData = null;
+            chatHistory = [];
+            fileInput.value = '';
+
+            if (isLoupeActive) toggleLoupeMode();
+            if (isGridActive) toggleCompositionGrid();
+
+            document.getElementById('drop-zone').classList.remove('hidden');
+            document.getElementById('preview-wrapper').classList.add('hidden');
+            document.getElementById('preview-wrapper').classList.remove('flex');
+            document.getElementById('hero-banner').classList.remove('hidden');
+            document.getElementById('btn-reset').classList.add('hidden');
+            document.getElementById('header-btn-export').classList.add('hidden');
+            document.getElementById('header-btn-copy').classList.add('hidden');
+
+            document.getElementById('analysis-results').classList.add('hidden');
+            document.getElementById('analysis-loading').classList.add('hidden');
+            document.getElementById('analysis-placeholder').classList.remove('hidden');
+        }
+
+        // ==========================================
+        // 3. EKSTRAKSI PALET WARNA & PERSENTASE PIGMEN
+        // ==========================================
+        function extractDominantColors(imgElement) {
+            const canvas = document.getElementById('color-canvas');
+            const ctx = canvas.getContext('2d');
+
+            const sampleSize = 64;
+            canvas.width = sampleSize;
+            canvas.height = sampleSize;
+            ctx.drawImage(imgElement, 0, 0, sampleSize, sampleSize);
+
+            const imageData = ctx.getImageData(0, 0, sampleSize, sampleSize).data;
+            const colorBuckets = {};
+            let totalValidPixels = 0;
+
+            for (let i = 0; i < imageData.length; i += 4) {
+                const r = imageData[i];
+                const g = imageData[i + 1];
+                const b = imageData[i + 2];
+                const a = imageData[i + 3];
+                if (a < 128) continue;
+
+                totalValidPixels++;
+                const qr = Math.round(r / 24) * 24;
+                const qg = Math.round(g / 24) * 24;
+                const qb = Math.round(b / 24) * 24;
+                const key = `${qr},${qg},${qb}`;
+
+                if (!colorBuckets[key]) {
+                    colorBuckets[key] = { r: 0, g: 0, b: 0, count: 0 };
+                }
+                colorBuckets[key].r += r;
+                colorBuckets[key].g += g;
+                colorBuckets[key].b += b;
+                colorBuckets[key].count += 1;
+            }
+
+            const sortedBuckets = Object.values(colorBuckets)
+                .sort((a, b) => b.count - a.count)
+                .map(bucket => ({
+                    r: Math.round(bucket.r / bucket.count),
+                    g: Math.round(bucket.g / bucket.count),
+                    b: Math.round(bucket.b / bucket.count),
+                    count: bucket.count
+                }));
+
+            const distinctColors = [];
+            for (const col of sortedBuckets) {
+                const isTooSimilar = distinctColors.some(existing => {
+                    const dist = Math.sqrt(
+                        Math.pow(existing.r - col.r, 2) +
+                        Math.pow(existing.g - col.g, 2) +
+                        Math.pow(existing.b - col.b, 2)
+                    );
+                    return dist < 42;
+                });
+                if (!isTooSimilar) {
+                    distinctColors.push(col);
+                }
+                if (distinctColors.length >= 5) break;
+            }
+
+            while (distinctColors.length < 5 && sortedBuckets.length > distinctColors.length) {
+                distinctColors.push(sortedBuckets[distinctColors.length]);
+            }
+
+            const selectedCountSum = distinctColors.reduce((acc, c) => acc + c.count, 0) || 1;
+            const roleLabels = ["Pigmen Primer", "Pigmen Sekunder", "Aksen Tonal", "Bayangan / Kontras", "Sorotan Halus"];
+
+            currentDominantPigments = distinctColors.map((c, idx) => ({
+                hex: rgbToHex(c.r, c.g, c.b),
+                percentage: Math.max(4, Math.round((c.count / selectedCountSum) * 100)),
+                role: roleLabels[idx] || "Pigmen Pendukung"
+            }));
+
+            renderColorSwatches(currentDominantPigments);
+        }
+
+        function rgbToHex(r, g, b) {
+            return "#" + [r, g, b].map(x => {
+                const clamped = Math.max(0, Math.min(255, x));
+                const hex = clamped.toString(16);
+                return hex.length === 1 ? "0" + hex : hex;
+            }).join("").toUpperCase();
+        }
+
+        function renderColorSwatches(pigments) {
+            const container = document.getElementById('color-swatches');
+            container.innerHTML = pigments.map(p => `
+                <button type="button" onclick="copyTextToClipboard('${p.hex}', 'Kode pigmen ${p.hex} disalin ke papan klip.')"
+                        class="group text-left rounded-lg overflow-hidden bg-archive-canvas hover:bg-archive-subtle border border-archive-hairline hover:border-archive-gold transition flex flex-col cursor-pointer shadow-xs"
+                        title="Klik untuk menyalin kode warna ${p.hex}">
+                    <div class="w-full h-16 border-b border-archive-hairline relative" style="background-color: ${p.hex};">
+                        <span class="absolute bottom-1.5 right-1.5 font-mono text-[9px] px-1.5 py-0.5 rounded bg-white/90 text-archive-ink shadow-xs">
+                            ${p.percentage}%
+                        </span>
+                    </div>
+                    <div class="p-2.5">
+                        <div class="flex items-center justify-between">
+                            <span class="font-mono text-xs font-semibold text-archive-ink group-hover:text-archive-crimson transition">${p.hex}</span>
+                            <i data-lucide="copy" class="w-3 h-3 text-archive-muted opacity-0 group-hover:opacity-100 transition"></i>
+                        </div>
+                        <span class="text-[10px] text-archive-muted block mt-0.5 truncate">${p.role}</span>
+                    </div>
+                </button>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // 4. ANALISIS MULTIMODAL GEMINI API
+        // ==========================================
+        async function fetchWithBackoff(url, options, maxRetries = 4) {
+            let delay = 1000;
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) {
+                        if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+                            await new Promise(res => setTimeout(res, delay));
+                            delay *= 2;
+                            continue;
+                        }
+                        const errData = await response.json().catch(() => ({}));
+                        throw new Error(errData?.error?.message || `HTTP Error ${response.status}`);
+                    }
+                    return await response.json();
+                } catch (err) {
+                    if (attempt === maxRetries) throw err;
+                    await new Promise(res => setTimeout(res, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        async function analyzePainting() {
+            if (!currentImageBase64) {
+                showToast('Masukkan karya lukisan terlebih dahulu.', 'error');
+                return;
+            }
+
+            const btnAnalyze = document.getElementById('btn-analyze');
+            btnAnalyze.disabled = true;
+            btnAnalyze.classList.add('opacity-60', 'cursor-not-allowed');
+
+            document.getElementById('scanner-overlay').classList.remove('hidden');
+            document.getElementById('analysis-placeholder').classList.add('hidden');
+            document.getElementById('analysis-results').classList.add('hidden');
+            document.getElementById('analysis-loading').classList.remove('hidden');
+
+            const steps = [
+                { text: "Mengidentifikasi atribusi aliran seni, gaya visual, dan konteks era...", width: "34%" },
+                { text: "Membedah anatomi sapuan kuas, pencahayaan chiaroscuro, dan titik fokus...", width: "68%" },
+                { text: "Menyusun dossier keistimewaan artistik dan tafsir simbolis...", width: "92%" }
+            ];
+            let stepIdx = 0;
+            const loadingStepEl = document.getElementById('loading-step');
+            const loadingBarEl = document.getElementById('loading-bar');
+            loadingStepEl.textContent = steps[0].text;
+            loadingBarEl.style.width = steps[0].width;
+
+            const stepInterval = setInterval(() => {
+                stepIdx = (stepIdx + 1) % steps.length;
+                loadingStepEl.textContent = steps[stepIdx].text;
+                loadingBarEl.style.width = steps[stepIdx].width;
+            }, 1700);
+
+            const pigmentSummary = currentDominantPigments.map(p => `${p.hex} (${p.percentage}%)`).join(', ');
+
+            const systemInstruction = `Anda adalah Kepala Kurator Seni dan Ahli Sejarah Seni dari institusi balai lelang dan museum internasional yang fasih berbahasa Indonesia. Berikan evaluasi kuratorial berwibawa, tajam secara teknis, objektif, dan elegan seperti katalog pameran resmi.`;
+
+            const userPrompt = `Susun laporan kuratorial lengkap dalam Bahasa Indonesia untuk lukisan ini. Spektrum pigmen dominan yang terdeteksi dari kanvas adalah: ${pigmentSummary}.`;
+
+            const activeKey = getActiveApiKey();
+
+            // Jika belum ada API Key sama sekali (misal di APK standalone), gunakan Mesin Kurator Lokal + tawarkan input API Key
+            if (!activeKey) {
+                setTimeout(() => {
+                    clearInterval(stepInterval);
+                    const offlineReport = buildOfflineCuratorialFallback();
+                    currentAnalysisData = offlineReport;
+                    renderAnalysisResults(offlineReport);
+                    btnAnalyze.disabled = false;
+                    btnAnalyze.classList.remove('opacity-60', 'cursor-not-allowed');
+                    document.getElementById('scanner-overlay').classList.add('hidden');
+                    showToast('Dossier disusun via Analisis Kromatik Lokal. Klik tombol "API Key" di atas untuk mengaktifkan AI penuh.', 'info');
+                }, 1200);
+                return;
+            }
+
+            const payload = {
+                systemInstruction: {
+                    parts: [{ text: systemInstruction }]
+                },
+                contents: [
+                    {
+                        role: "user",
+                        parts: [
+                            { text: userPrompt },
+                            {
+                                inlineData: {
+                                    mimeType: currentImageMimeType,
+                                    data: currentImageBase64
+                                }
+                            }
+                        ]
+                    }
+                ],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            judulPerkiraan: { type: "STRING", description: "Judul asli jika lukisan terkenal, atau judul katalog kuratorial yang tepat untuk subjek karya ini." },
+                            senimanAtauGaya: { type: "STRING", description: "Nama seniman jika teridentifikasi, atau atribusi gaya/lingkaran seniman (misal: Lingkaran Raden Saleh, Gaya Pasca-Impresionisme Van Gogh)." },
+                            aliranSeni: { type: "STRING", description: "Aliran atau gerakan seni utama." },
+                            perkiraanEra: { type: "STRING", description: "Perkiraan periode waktu atau abad karya." },
+                            tingkatKepercayaan: { type: "STRING", description: "Persentase dan label tingkat kepercayaan atribusi gaya (misal: '96% TINGGI')." },
+                            ringkasanEksekutif: { type: "STRING", description: "1 paragraf ringkasan kuratorial eksekutif bergaya katalog balai lelang." },
+                            keistimewaanUtama: { type: "STRING", description: "2 paragraf mendalam tentang keistimewaan estetika, keunggulan teknis, dan daya tarik emosional karya ini." },
+                            poinKeistimewaan: {
+                                type: "ARRAY",
+                                description: "3 sampai 4 poin kunci keistimewaan karya.",
+                                items: { type: "STRING" }
+                            },
+                            sapuanKuas: { type: "STRING", description: "Analisis teknik sapuan kuas, impasto, glasir, dan tekstur permukaan kanvas." },
+                            pencahayaan: { type: "STRING", description: "Analisis arah sumber cahaya, bayangan, kontras chiaroscuro, dan atmosfer." },
+                            titikFokus: { type: "STRING", description: "Analisis struktur komposisi, keseimbangan ruang, dan titik fokus (focal point)." },
+                            maknaSimbolis: { type: "STRING", description: "Interpretasi makna simbolis, narasi di balik objek, dan konteks filosofis karya." },
+                            suasanaHati: { type: "STRING", description: "2-3 kata suasana hati utama lukisan." },
+                            harmoniWarna: { type: "STRING", description: "Analisis hubungan kromatik pigmen dominan, temperatur warna, dan efek psikologisnya." }
+                        },
+                        required: [
+                            "judulPerkiraan", "senimanAtauGaya", "aliranSeni", "perkiraanEra",
+                            "tingkatKepercayaan", "ringkasanEksekutif", "keistimewaanUtama",
+                            "poinKeistimewaan", "sapuanKuas", "pencahayaan", "titikFokus",
+                            "maknaSimbolis", "suasanaHati", "harmoniWarna"
+                        ]
+                    }
+                }
+            };
+
+            try {
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${activeKey}`;
+                const result = await fetchWithBackoff(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!rawText) throw new Error("Respons kurator tidak diterima.");
+
+                const parsed = JSON.parse(rawText);
+                currentAnalysisData = parsed;
+
+                chatHistory = [
+                    {
+                        role: "user",
+                        parts: [
+                            { text: "Ini adalah karya lukisan yang sedang berada di ruang inspeksi. Bantu jawab pertanyaan pengunjung maupun kolektor mengenai lukisan ini." },
+                            { inlineData: { mimeType: currentImageMimeType, data: currentImageBase64 } }
+                        ]
+                    },
+                    {
+                        role: "model",
+                        parts: [{ text: `Dossier untuk "${parsed.judulPerkiraan}" (${parsed.aliranSeni}) telah selesai disusun. Silakan ajukan pertanyaan lanjutan.` }]
+                    }
+                ];
+
+                renderAnalysisResults(parsed);
+                showToast('Dossier kuratorial berhasil diterbitkan.', 'success');
+
+            } catch (error) {
+                console.error("Analysis Error:", error);
+                const msg = String(error.message || '');
+                if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('api key') || msg.includes('403') || msg.includes('400')) {
+                    // Fallback otomatis ke analisis lokal agar aplikasi tetap usable sekaligus buka modal API Key
+                    const offlineReport = buildOfflineCuratorialFallback();
+                    currentAnalysisData = offlineReport;
+                    renderAnalysisResults(offlineReport);
+                    openApiKeyModal();
+                    showToast('Kunci API ditolak oleh layanan. Masukkan Gemini API Key Anda untuk analisis AI penuh.', 'error');
+                } else {
+                    document.getElementById('analysis-loading').classList.add('hidden');
+                    document.getElementById('analysis-placeholder').classList.remove('hidden');
+                    showToast(`Gagal menyusun analisis: ${msg}`, 'error');
+                }
+            } finally {
+                clearInterval(stepInterval);
+                btnAnalyze.disabled = false;
+                btnAnalyze.classList.remove('opacity-60', 'cursor-not-allowed');
+                document.getElementById('scanner-overlay').classList.add('hidden');
+            }
+        }
+
+        function buildOfflineCuratorialFallback() {
+            const p0 = currentDominantPigments[0]?.hex || '#1E3E62';
+            const p1 = currentDominantPigments[1]?.hex || '#E5C158';
+            const cleanTitle = currentArtworkName.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
+            const isSample1 = currentArtworkName.includes('Pusaran Malam');
+            const isSample2 = currentArtworkName.includes('Ombak Agung');
+            const isSample3 = currentArtworkName.includes('Komposisi Primer');
+
+            if (isSample1) {
+                return {
+                    judulPerkiraan: "Pusaran Malam di Atas Bukit",
+                    senimanAtauGaya: "Studi Gaya Vincent van Gogh (Pasca-Impresionisme)",
+                    aliranSeni: "Pasca-Impresionisme",
+                    perkiraanEra: "Akhir Abad ke-19 (Ref. 1889)",
+                    tingkatKepercayaan: "98% ARSIP REFERENSI",
+                    ringkasanEksekutif: "Karya ini menampilkan dinamika langit malam penuh pusaran energi ritmis yang memadukan kontras biru Prusia mendalam dengan kilau kuning kadmium, menciptakan jembatan emosional antara gejolak batin pelukis dan keagungan kosmos.",
+                    keistimewaanUtama: "Keistimewaan paling menonjol terletak pada ritme sapuan kuas melingkar (impasto ekspresif) yang mengubah ruang udara statis menjadi arus gelombang visual yang hidup.\n\nKehadiran siluet pohon cemara gelap di sisi kiri berperan sebagai jangkar vertikal yang menghubungkan bumi dengan cakrawala kosmik, sementara pendaran cahaya bintang memberikan keseimbangan komposisi asimetris yang memukau.",
+                    poinKeistimewaan: [
+                        "Ritme pusaran konsentris yang menciptakan ilusi gerak turbulensi atmosfer secara optis.",
+                        "Kontras warna komplementer ekstrem antara biru kobalt dingin dan kuning keemasan hangat.",
+                        "Struktur vertikal pohon cemara sebagai penyeimbang ruang negatif langit yang dinamis."
+                    ],
+                    sapuanKuas: "Sapuan kuas pendek, berirama, dan berlapis (impasto) yang mengikuti kontur pusaran angin dan pendar cahaya.",
+                    pencahayaan: "Sumber cahaya tersebar dari gugusan bintang dan bulan sabit yang memancarkan halo hangat ke langit malam.",
+                    titikFokus: "Pusaran awan tengah yang mengarahkan pandangan mata menuju bulan kuning terang di sudut kanan atas.",
+                    maknaSimbolis: "Melambangkan pencarian ketenangan spiritual, keabadian alam semesta, dan pergulatan emosi manusia di bawah langit malam.",
+                    suasanaHati: "Ekspresif & Kontemplatif",
+                    harmoniWarna: `Dominasi palet biru malam (${p0}) dikontraskan secara dramatis oleh aksen kuning bercahaya (${p1}), menghasilkan getaran visual tinggi.`
+                };
+            }
+
+            if (isSample2) {
+                return {
+                    judulPerkiraan: "Ombak Agung & Puncak Salju",
+                    senimanAtauGaya: "Studi Gaya Katsushika Hokusai (Ukiyo-e)",
+                    aliranSeni: "Ukiyo-e / Seni Cetak Kayu Jepang",
+                    perkiraanEra: "Periode Edo (Ref. 1831)",
+                    tingkatKepercayaan: "98% ARSIP REFERENSI",
+                    ringkasanEksekutif: "Komposisi ikonik yang mempertemukan kekuatan dahsyat gelombang samudra di latar depan dengan ketenangan abadi puncak gunung bersalju di kejauhan melalui penguasaan ruang negatif dan garis kontur tegas.",
+                    keistimewaanUtama: "Kejeniusan komposisi ini berada pada pembingkaian alami: lengkungan gelombang raksasa membentuk kurva spiral yang mengurung puncak gunung di latar belakang sehingga tampak kecil namun kokoh sebagai pusat ketenangan.\n\nPenggunaan pigmen biru Prusia yang dipadukan dengan latar krem kertas tradisional menciptakan kedalaman perspektif berlapis tanpa memerlukan bayangan realistis Barat.",
+                    poinKeistimewaan: [
+                        "Pembingkaian ruang (framing) dramatis antara lengkungan ombak dan siluet gunung di kejauhan.",
+                        "Eksplorasi kontras antara kekuatan alam yang bergerak liar dan keabadian yang diam.",
+                        "Ketajaman garis kontur grafis khas tradisi seni cukil kayu Jepang (mokuhanga)."
+                    ],
+                    sapuanKuas: "Garis kontur tegas dan presisi tinggi dengan gradasi blok warna datar (bokashi) yang bersih.",
+                    pencahayaan: "Pencahayaan merata khas cetakan Ukiyo-e yang menonjolkan bentuk siluet dan ritme buih ombak.",
+                    titikFokus: "Celah di bawah lengkungan puncak gelombang yang membingkai kerucut gunung bersalju.",
+                    maknaSimbolis: "Refleksi filosofis tentang kefanaan manusia menghadapi kekuatan alam semesta serta keteguhan jiwa di tengah badai.",
+                    suasanaHati: "Dramatis & Agung",
+                    harmoniWarna: `Perpaduan biru Prusia mendalam (${p0}) dengan latar kertas hangat (${p1}) menciptakan kejelasan bentuk yang tajam.`
+                };
+            }
+
+            if (isSample3) {
+                return {
+                    judulPerkiraan: "Komposisi Primer Geometri",
+                    senimanAtauGaya: "Studi Gaya Piet Mondrian (De Stijl / Neoplastisisme)",
+                    aliranSeni: "Neoplastisisme / Abstrak Geometris",
+                    perkiraanEra: "Modernisme Awal Abad ke-20 (Ref. 1921)",
+                    tingkatKepercayaan: "98% ARSIP REFERENSI",
+                    ringkasanEksekutif: "Sebuah pencarian kemurnian harmoni universal melalui reduksi elemen visual menjadi garis hitam ortogonal (horizontal-vertikal) serta tiga warna primer murni di atas bidang putih arsitektural.",
+                    keistimewaanUtama: "Keistimewaan utama karya ini terletak pada keseimbangan asimetris yang presisi: bidang merah besar di kanan atas diimbangi secara visual oleh blok biru padat di kiri bawah dan aksen kuning kecil di sudut kanan bawah.\n\nTanpa menghadirkan objek figuratif apa pun, karya ini mencapai ketegangan estetis dan keteraturan musikal yang menjadi fondasi desain arsitektur serta tipografi modern.",
+                    poinKeistimewaan: [
+                        "Keseimbangan dinamis asimetris menggunakan proporsi bidang warna primer yang terukur.",
+                        "Reduksi bentuk ekstrem hanya pada garis lurus horizontal dan vertikal sebagai simbol dualitas alam.",
+                        "Pengaruh monumental terhadap perkembangan estetika modernisme dan desain kontemporer."
+                    ],
+                    sapuanKuas: "Aplikasi cat rata dengan batas tepi bidang yang sangat presisi dan struktur kisi hitam tegas.",
+                    pencahayaan: "Cahaya internal murni dari pantulan bidang putih gading dan intensitas pigmen primer.",
+                    titikFokus: "Persimpangan garis hitam utama yang membagi bidang merah dominan dengan ruang putih di sisi kiri.",
+                    maknaSimbolis: "Simbol keseimbangan kosmik antara kekuatan aktif (vertikal) dan pasif (horizontal) menuju harmoni mutlak.",
+                    suasanaHati: "Teratur & Harmonis",
+                    harmoniWarna: `Dialog murni antara warna primer tegas (${p0}) dan bidang netral (${p1}) tanpa gradasi perantara.`
+                };
+            }
+
+            return {
+                judulPerkiraan: cleanTitle || "Karya Studi Kanvas",
+                senimanAtauGaya: "Analisis Struktur Visual & Spektrum Pigmen",
+                aliranSeni: "Kajian Estetika Kontemporer / Klasik",
+                perkiraanEra: "Dokumentasi Arsip Digital",
+                tingkatKepercayaan: "MODE ANALISIS LOKAL",
+                ringkasanEksekutif: `Rekaman visual "${cleanTitle}" telah dipetakan berdasarkan distribusi spektrum pigmen dan proporsi bidang kanvas. Untuk atribusi sejarah seni mendalam berbasis AI, masukkan Gemini API Key Anda melalui tombol "API Key" di bilah atas.`,
+                keistimewaanUtama: `Berdasarkan pemetaan kromatik langsung pada piksel kanvas, karya ini bertumpu pada dominasi pigmen ${p0} yang ditopang oleh aksen tonal ${p1}, menciptakan struktur kontras yang terarah bagi mata pengamat.\n\nAnda dapat menggunakan alat Loupe Kuas (kaca pembesar 2.6×) dan Kisi Komposisi (Rule-of-Thirds) di panel kiri untuk memeriksa kerapatan tekstur serta titik tumpu komposisi secara manual.`,
+                poinKeistimewaan: [
+                    `Struktur kromatik bertumpu pada pigmen utama ${p0} dengan keseimbangan tonal ${p1}.`,
+                    "Dapat diperiksa secara mikroskopis menggunakan fitur Loupe Kuas dan Kisi Komposisi.",
+                    "Siap ditingkatkan ke analisis sejarah seni AI penuh setelah Gemini API Key dihubungkan."
+                ],
+                sapuanKuas: "Gunakan tombol 'Loupe Kuas' di panel kiri untuk memperbesar tekstur sapuan dan kerapatan pigmen hingga 2.6×.",
+                pencahayaan: "Distribusi luminansi terpetakan melalui rasio kontras antara pigmen bayangan dan sorotan pada palet di bawah.",
+                titikFokus: "Aktifkan 'Kisi Komposisi' di ruang inspeksi untuk melihat keselarasan objek dengan titik nodal Rule-of-Thirds.",
+                maknaSimbolis: "Hubungkan Gemini API Key (gratis dari Google AI Studio) untuk memperoleh interpretasi ikonografi dan konteks sejarah lengkap.",
+                suasanaHati: "Terukur & Kontemplatif",
+                harmoniWarna: `Spektrum warna terdeteksi otomatis dari kanvas dengan dominasi ${p0} dan penyeimbang ${p1}.`
+            };
+        }
+
+        function renderAnalysisResults(data) {
+            document.getElementById('res-movement').textContent = data.aliranSeni;
+            document.getElementById('res-era').textContent = data.perkiraanEra;
+            document.getElementById('res-confidence').textContent = data.tingkatKepercayaan || '95% TINGGI';
+            document.getElementById('res-title').textContent = data.judulPerkiraan;
+            document.getElementById('res-artist').textContent = data.senimanAtauGaya;
+            document.getElementById('res-executive-summary').textContent = data.ringkasanEksekutif;
+
+            document.getElementById('res-uniqueness').textContent = data.keistimewaanUtama;
+
+            const highlightsEl = document.getElementById('res-highlights');
+            highlightsEl.innerHTML = (data.poinKeistimewaan || []).map((poin, idx) => `
+                <div class="p-4 rounded-lg bg-archive-canvas border border-archive-hairline border-l-4 border-l-archive-crimson flex items-start gap-3.5">
+                    <span class="font-mono text-xs font-bold text-archive-crimson mt-0.5">0${idx + 1}</span>
+                    <p class="text-xs sm:text-sm text-archive-ink leading-relaxed">${escapeHTML(poin)}</p>
+                </div>
+            `).join('');
+
+            document.getElementById('res-brushwork').textContent = data.sapuanKuas;
+            document.getElementById('res-lighting').textContent = data.pencahayaan;
+            document.getElementById('res-focal').textContent = data.titikFokus;
+            document.getElementById('res-symbolism').textContent = data.maknaSimbolis;
+            document.getElementById('res-mood').textContent = data.suasanaHati;
+            document.getElementById('res-color-desc').textContent = data.harmoniWarna;
+
+            document.getElementById('analysis-loading').classList.add('hidden');
+            document.getElementById('analysis-results').classList.remove('hidden');
+            document.getElementById('analysis-results').classList.add('flex');
+
+            // Tampilkan tombol ekspor & salin di header
+            document.getElementById('header-btn-export').classList.remove('hidden');
+            document.getElementById('header-btn-export').classList.add('inline-flex');
+            document.getElementById('header-btn-copy').classList.remove('hidden');
+            document.getElementById('header-btn-copy').classList.add('inline-flex');
+
+            switchTab('semua');
+            lucide.createIcons();
+        }
+
+        function switchTab(tabName) {
+            const tabs = ['semua', 'keistimewaan', 'teknis', 'kromatik'];
+            tabs.forEach(t => {
+                const btn = document.getElementById(`tab-${t}`);
+                if (t === tabName) {
+                    btn.className = "tab-btn px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 bg-archive-ink text-white cursor-pointer";
+                } else {
+                    btn.className = "tab-btn px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition flex items-center gap-1.5 text-archive-muted hover:text-archive-ink hover:bg-archive-subtle cursor-pointer";
+                }
+            });
+
+            const panels = ['keistimewaan', 'teknis', 'kromatik'];
+            panels.forEach(p => {
+                const panelEl = document.getElementById(`panel-${p}`);
+                if (tabName === 'semua' || tabName === p) {
+                    panelEl.classList.remove('hidden');
+                } else {
+                    panelEl.classList.add('hidden');
+                }
+            });
+        }
+
+        // ==========================================
+        // 5. KONSULTASI KURATOR AI (CHAT KONTEKSTUAL)
+        // ==========================================
+        function askSuggestedQuestion(question) {
+            const input = document.getElementById('chat-input');
+            input.value = question;
+            handleChatSubmit(new Event('submit'));
+        }
+
+        async function handleChatSubmit(e) {
+            e.preventDefault();
+            const inputEl = document.getElementById('chat-input');
+            const question = inputEl.value.trim();
+            if (!question) return;
+
+            if (!currentImageBase64) {
+                showToast('Masukkan karya lukisan terlebih dahulu.', 'error');
+                return;
+            }
+
+            inputEl.value = '';
+            appendChatMessage('user', question);
+
+            const sendBtn = document.getElementById('btn-send-chat');
+            sendBtn.disabled = true;
+            sendBtn.classList.add('opacity-50');
+
+            const typingId = 'typing-' + Date.now();
+            appendTypingIndicator(typingId);
+
+            if (chatHistory.length === 0) {
+                chatHistory.push({
+                    role: "user",
+                    parts: [
+                        { text: question },
+                        { inlineData: { mimeType: currentImageMimeType, data: currentImageBase64 } }
+                    ]
+                });
+            } else {
+                chatHistory.push({
+                    role: "user",
+                    parts: [{ text: question }]
+                });
+            }
+
+            const payload = {
+                systemInstruction: {
+                    parts: [{
+                        text: "Anda adalah Kurator Seni Senior dari institusi museum internasional. Jawab pertanyaan kolektor atau pengunjung dalam Bahasa Indonesia yang elegan, informatif, presisi (1-2 paragraf), dan merujuk langsung pada bukti visual di dalam lukisan."
+                    }]
+                },
+                contents: chatHistory
+            };
+
+            const activeKey = getActiveApiKey();
+            if (!activeKey) {
+                removeTypingIndicator(typingId);
+                appendChatMessage('curator', "Mode percakapan interaktif memerlukan Gemini API Key. Silakan klik tombol 'API Key' di bagian atas layar untuk memasukkan kunci API gratis Anda dari Google AI Studio.");
+                openApiKeyModal();
+                sendBtn.disabled = false;
+                sendBtn.classList.remove('opacity-50');
+                return;
+            }
+
+            try {
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${activeKey}`;
+                const result = await fetchWithBackoff(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const reply = result?.candidates?.[0]?.content?.parts?.[0]?.text || "Detail tersebut memerlukan pemeriksaan tambahan.";
+                removeTypingIndicator(typingId);
+                appendChatMessage('curator', reply);
+
+                chatHistory.push({
+                    role: "model",
+                    parts: [{ text: reply }]
+                });
+            } catch (err) {
+                removeTypingIndicator(typingId);
+                appendChatMessage('curator', "Terjadi kendala koneksi dengan ruang kurator. Silakan ajukan pertanyaan Anda kembali.");
+            } finally {
+                sendBtn.disabled = false;
+                sendBtn.classList.remove('opacity-50');
+            }
+        }
+
+        function appendChatMessage(sender, text) {
+            const container = document.getElementById('chat-messages');
+            const div = document.createElement('div');
+            if (sender === 'user') {
+                div.className = "p-3.5 rounded-lg bg-archive-crimsonLight border border-archive-crimson/20 text-xs sm:text-sm text-archive-ink ml-8 leading-relaxed";
+                div.innerHTML = `<span class="font-mono text-[10px] uppercase tracking-wider font-semibold text-archive-crimson block mb-1">Kolektor / Pengunjung</span>${escapeHTML(text)}`;
+            } else {
+                div.className = "p-4 rounded-lg bg-archive-canvas border border-archive-hairline text-xs sm:text-sm text-archive-ink mr-4 leading-relaxed whitespace-pre-line";
+                div.innerHTML = `<span class="font-mono text-[10px] uppercase tracking-wider font-semibold text-archive-gold block mb-1">Kurator Senior AI</span>${escapeHTML(text)}`;
+            }
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function appendTypingIndicator(id) {
+            const container = document.getElementById('chat-messages');
+            const div = document.createElement('div');
+            div.id = id;
+            div.className = "p-3 rounded-lg bg-archive-canvas border border-archive-hairline text-xs text-archive-muted inline-flex items-center gap-2";
+            div.innerHTML = `<span class="w-2 h-2 rounded-full bg-archive-crimson animate-bounce"></span><span>Kurator sedang memeriksa detail kanvas...</span>`;
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function removeTypingIndicator(id) {
+            const el = document.getElementById(id);
+            if (el) el.remove();
+        }
+
+        // ==========================================
+        // 6. SALIN LAPORAN & EKSPOR DOSSIER PNG
+        // ==========================================
+        function copySummary() {
+            if (!currentAnalysisData) return;
+            const d = currentAnalysisData;
+            const archiveId = document.getElementById('archive-id-badge').textContent;
+            const hexList = currentDominantPigments.map(p => `${p.hex} (${p.percentage}%)`).join(', ');
+
+            const summaryText = `DOSSIER KURATORIAL — KURATOR SENI AI
+${archiveId}
+==================================================
+Judul Karya     : ${d.judulPerkiraan}
+Atribusi Gaya   : ${d.senimanAtauGaya}
+Aliran & Era    : ${d.aliranSeni} (${d.perkiraanEra})
+Kepercayaan     : ${d.tingkatKepercayaan}
+Spektrum Pigmen : ${hexList}
+
+RINGKASAN EKSEKUTIF:
+${d.ringkasanEksekutif}
+
+KEISTIMEWAAN & NILAI ARTISTIK:
+${d.keistimewaanUtama}
+
+BEDAH TEKNIS & SIMBOLIS:
+- Sapuan Kuas   : ${d.sapuanKuas}
+- Pencahayaan   : ${d.pencahayaan}
+- Titik Fokus   : ${d.titikFokus}
+- Makna Simbolis: ${d.maknaSimbolis}
+==================================================`;
+
+            copyTextToClipboard(summaryText, 'Laporan dossier kuratorial disalin ke papan klip.');
+        }
+
+        function downloadCuratorialCard() {
+            if (!currentAnalysisData) return;
+            const d = currentAnalysisData;
+            const img = document.getElementById('artwork-preview');
+            const canvas = document.getElementById('export-card-canvas');
+            const ctx = canvas.getContext('2d');
+            const archiveId = document.getElementById('archive-id-badge').textContent;
+
+            const width = 960;
+            const height = 1220;
+            canvas.width = width;
+            canvas.height = height;
+
+            // Latar Kertas Alabaster Museum
+            ctx.fillStyle = '#F8F7F4';
+            ctx.fillRect(0, 0, width, height);
+
+            // Bingkai Garis Halus Institusional
+            ctx.strokeStyle = '#CFCAC0';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(28, 28, width - 56, height - 56);
+
+            // Pita Header Eboni
+            ctx.fillStyle = '#141413';
+            ctx.fillRect(28, 28, width - 56, 54);
+
+            ctx.fillStyle = '#E5C896';
+            ctx.font = 'bold 13px monospace';
+            ctx.fillText(`KURATOR SENI AI  •  KATALOG EKSHIBISI RESMI`, 54, 60);
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.textAlign = 'right';
+            ctx.fillText(archiveId, width - 54, 60);
+            ctx.textAlign = 'left';
+
+            // Area Bingkai Karya Seni
+            const boxX = 54, boxY = 104, boxW = 852, boxH = 400;
+            ctx.fillStyle = '#EFECE6';
+            ctx.fillRect(boxX, boxY, boxW, boxH);
+            ctx.strokeStyle = '#E4E1DA';
+            ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+            const scale = Math.min((boxW - 64) / img.naturalWidth, (boxH - 64) / img.naturalHeight);
+            const drawW = img.naturalWidth * scale;
+            const drawH = img.naturalHeight * scale;
+            const drawX = boxX + (boxW - drawW) / 2;
+            const drawY = boxY + (boxH - drawH) / 2;
+
+            // Bingkai Eboni & Passe-partout Putih Gading
+            ctx.fillStyle = '#141413';
+            ctx.fillRect(drawX - 18, drawY - 18, drawW + 36, drawH + 36);
+            ctx.fillStyle = '#FAF9F5';
+            ctx.fillRect(drawX - 10, drawY - 10, drawW + 20, drawH + 20);
+            ctx.drawImage(img, drawX, drawY, drawW, drawH);
+
+            // Metadata Aliran & Era
+            let cursorY = 550;
+            ctx.fillStyle = '#7A1C1C';
+            ctx.font = 'bold 14px monospace';
+            ctx.fillText(`${d.aliranSeni.toUpperCase()}  |  ${d.perkiraanEra.toUpperCase()}  |  ATRIBUSI: ${d.tingkatKepercayaan}`, 54, cursorY);
+
+            // Judul Karya
+            cursorY += 40;
+            ctx.fillStyle = '#141413';
+            ctx.font = 'bold 34px Georgia, serif';
+            cursorY = wrapCanvasText(ctx, d.judulPerkiraan, 54, cursorY, 852, 40);
+
+            // Atribusi Seniman
+            cursorY += 4;
+            ctx.fillStyle = '#9A7B4F';
+            ctx.font = 'italic 20px Georgia, serif';
+            ctx.fillText(d.senimanAtauGaya, 54, cursorY);
+
+            // Kartu Spektrum Pigmen (5 Warna)
+            cursorY += 28;
+            currentDominantPigments.forEach((p, idx) => {
+                const cardW = 160;
+                const sx = 54 + idx * 173;
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fillRect(sx, cursorY, cardW, 52);
+                ctx.strokeStyle = '#E4E1DA';
+                ctx.strokeRect(sx, cursorY, cardW, 52);
+
+                ctx.fillStyle = p.hex;
+                ctx.fillRect(sx + 8, cursorY + 8, 36, 36);
+
+                ctx.fillStyle = '#141413';
+                ctx.font = 'bold 12px monospace';
+                ctx.fillText(p.hex, sx + 52, cursorY + 24);
+
+                ctx.fillStyle = '#5E5C56';
+                ctx.font = '11px monospace';
+                ctx.fillText(`${p.percentage}% PIGMEN`, sx + 52, cursorY + 40);
+            });
+
+            // Garis Pemisah
+            cursorY += 76;
+            ctx.strokeStyle = '#E4E1DA';
+            ctx.beginPath(); ctx.moveTo(54, cursorY); ctx.lineTo(906, cursorY); ctx.stroke();
+
+            // Keistimewaan Utama
+            cursorY += 32;
+            ctx.fillStyle = '#9A7B4F';
+            ctx.font = 'bold 13px monospace';
+            ctx.fillText('01 / KEISTIMEWAAN & NILAI ARTISTIK UTAMA', 54, cursorY);
+
+            cursorY += 26;
+            ctx.fillStyle = '#141413';
+            ctx.font = '15px sans-serif';
+            const shortUnique = d.keistimewaanUtama.length > 360 ? d.keistimewaanUtama.substring(0, 357) + '...' : d.keistimewaanUtama;
+            cursorY = wrapCanvasText(ctx, shortUnique, 54, cursorY, 852, 23);
+
+            // Poin Keistimewaan
+            cursorY += 16;
+            (d.poinKeistimewaan || []).slice(0, 3).forEach((poin, idx) => {
+                ctx.fillStyle = '#7A1C1C';
+                ctx.font = 'bold 13px monospace';
+                ctx.fillText(`• [0${idx + 1}]`, 54, cursorY);
+
+                ctx.fillStyle = '#3F3E3A';
+                ctx.font = '14px sans-serif';
+                const clipped = poin.length > 105 ? poin.substring(0, 102) + '...' : poin;
+                ctx.fillText(clipped, 118, cursorY);
+                cursorY += 24;
+            });
+
+            // Footer Dossier PNG
+            ctx.fillStyle = '#5E5C56';
+            ctx.font = '11px monospace';
+            ctx.fillText('DOKUMEN ARSIP DIGITAL — DIHASILKAN OLEH KURATOR SENI AI', 54, height - 48);
+
+            const fileName = `Dossier-Kuratorial-${d.judulPerkiraan.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.png`;
+            if (canvas.toBlob) {
+                canvas.toBlob((blob) => {
+                    if (blob) {
+                        triggerSafeDownload(blob, fileName);
+                    } else {
+                        const link = document.createElement('a');
+                        link.download = fileName;
+                        link.href = canvas.toDataURL('image/png');
+                        link.click();
+                    }
+                }, 'image/png');
+            } else {
+                const link = document.createElement('a');
+                link.download = fileName;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+            }
+
+            showToast('Dossier kuratorial resolusi tinggi berhasil diunduh.', 'success');
+        }
+
+        function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight) {
+            const words = text.split(' ');
+            let line = '';
+            for (let n = 0; n < words.length; n++) {
+                const testLine = line + words[n] + ' ';
+                const metrics = ctx.measureText(testLine);
+                if (metrics.width > maxWidth && n > 0) {
+                    ctx.fillText(line, x, y);
+                    line = words[n] + ' ';
+                    y += lineHeight;
+                } else {
+                    line = testLine;
+                }
+            }
+            ctx.fillText(line, x, y);
+            return y + lineHeight;
+        }
+
+        // ==========================================
+        // 7. UTILITAS (CLIPBOARD & TOAST)
+        // ==========================================
+        function copyTextToClipboard(text, successMessage) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMessage, 'success');
+            } catch (err) {
+                showToast('Gagal menyalin ke papan klip.', 'error');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+
+            let borderClass = 'border-archive-hairline';
+            let iconName = 'info';
+            let iconColor = 'text-archive-gold';
+
+            if (type === 'success') {
+                borderClass = 'border-emerald-300';
+                iconName = 'check-circle-2';
+                iconColor = 'text-emerald-700';
+            } else if (type === 'error') {
+                borderClass = 'border-red-300';
+                iconName = 'alert-circle';
+                iconColor = 'text-archive-crimson';
+            }
+
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-lg bg-archive-paper border ${borderClass} shadow-lg text-xs sm:text-sm text-archive-ink transition-all duration-300 transform translate-y-2 opacity-0`;
+            toast.innerHTML = `<i data-lucide="${iconName}" class="w-4 h-4 ${iconColor} shrink-0"></i><span>${escapeHTML(message)}</span>`;
+
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        function escapeHTML(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initializeNativeAndPwaReadiness();
+            updateApiKeyStatusBadge();
+            generateSampleArtworks();
+            setupLoupeListeners();
+            lucide.createIcons();
+        });
+    </script>
+</body>
+</html>
